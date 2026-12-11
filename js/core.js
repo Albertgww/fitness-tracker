@@ -217,7 +217,8 @@ function migrate() {
   // v2.1: the default rest became 3:00; move installs still on the old 2:00 default, once
   if (!S.meta.rest3) { if (S.set.restDefault === 120) { S.set.restDefault = 180; saveSet(); } S.meta.rest3 = 1; saveMeta(); }
   // v2.3: the 5-day plan becomes the default, once; a weekly goal still on the old default 3 follows the plan's 5 days
-  if (!S.meta.plan5) { addPlan(); if (S.set.weeklyGoal === 3) { S.set.weeklyGoal = 5; saveSet(); } S.meta.plan5 = 1; saveMeta(); }
+  if (!S.meta.plan5) { if (S.set.weeklyGoal === 3) { S.set.weeklyGoal = 5; saveSet(); } S.meta.plan5 = 1; saveMeta(); }
+  if ((S.meta.planV || 0) < PLAN_V) { addPlan(); S.meta.planV = PLAN_V; saveMeta(); }
 }
 
 // ---------- nutrition basics ----------
@@ -272,20 +273,22 @@ const SEED_EX = [
   ['seated-leg-curl', 'Seated hamstring curl', 'Hamstrings', 'wr', 'lower'], ['hip-adductor', 'Hip adductor', 'Adductors', 'wr', 'lower'], ['cable-crunch', 'Cable crunch', 'Core', 'wr', 'upper']
 ];
 // The user's 5-day plan, the default templates: [exercise, sets, reps low, reps high, cue]. Rest after day 3 and day 5.
+// Bump PLAN_V when the plan changes: installs then get the new days (their own other templates stay).
+const PLAN_V = 2;
 const PLAN = [
-  ['Dag 1 – Push', '', [['incline-smith', 3, 6, 9], ['chest-press', 2, 6, 9], ['pec-fly', 3, 8, 12], ['shoulder-press', 2, 6, 9], ['lat-raise', 3, 10, 15], ['skull-rope', 2, 8, 12], ['pushdown', 2, 8, 12]]],
-  ['Dag 2 – Pull', '', [['lat-pulldown', 3, 6, 9], ['machine-row', 3, 6, 9, 'Bredt grep'], ['close-cable-row', 2, 6, 9, 'Albuene inntil'], ['rear-delt-fly', 2, 10, 15], ['preacher-curl', 2, 6, 10], ['hammer-curl', 2, 8, 12], ['rev-wrist-curl', 2, 12, 20], ['wrist-curl', 2, 12, 20]]],
-  ['Dag 3 – Legs + Abs', 'Hvile dagen etter', [['leg-press', 3, 6, 10, 'Føttene litt lavt'], ['leg-ext', 3, 8, 12, 'Len deg bakover'], ['rdl', 2, 6, 10], ['seated-leg-curl', 3, 8, 12], ['calf-raise', 3, 10, 15, 'Stående'], ['cable-crunch', 3, 10, 15]]],
-  ['Dag 4 – Upper', '', [['incline-smith', 2, 6, 9], ['pec-fly', 2, 8, 12], ['lat-pulldown', 2, 6, 9], ['machine-row', 2, 6, 9], ['lat-raise', 3, 10, 15], ['preacher-curl', 2, 6, 10], ['oh-cable-ext', 2, 8, 12], ['rear-delt-fly', 2, 10, 15]]],
-  ['Dag 5 – Lower', 'Hvile dagen etter', [['rdl', 3, 6, 10], ['leg-press', 3, 6, 10, 'Føttene høyt og bredt'], ['seated-leg-curl', 2, 8, 12], ['leg-ext', 2, 8, 12], ['hip-adductor', 2, 8, 12], ['calf-raise', 3, 10, 15, 'Stående'], ['hlr', 2, 8, 12]]]
+  ['Dag 1 – Push', '', [['incline-smith', 3, 6, 9], ['chest-press', 3, 6, 9], ['pec-fly', 3, 8, 12], ['shoulder-press', 2, 6, 9], ['lat-raise', 4, 10, 15], ['skull-rope', 3, 8, 12, 'Albuene vinklet bakover'], ['pushdown', 2, 8, 12]]],
+  ['Dag 2 – Pull', '', [['lat-pulldown', 3, 6, 9], ['machine-row', 3, 6, 9, 'Bredt grep'], ['close-cable-row', 3, 6, 9, 'Albuene inntil'], ['rear-delt-fly', 3, 10, 15], ['preacher-curl', 3, 6, 10], ['hammer-curl', 2, 8, 12], ['rev-wrist-curl', 2, 12, 20], ['wrist-curl', 2, 12, 20]]],
+  ['Dag 3 – Legs + Abs', 'Hvile dagen etter', [['leg-press', 3, 6, 10, 'Føttene litt lavt'], ['leg-ext', 3, 8, 12, 'Len deg bakover'], ['rdl', 2, 6, 10], ['seated-leg-curl', 3, 8, 12], ['hip-adductor', 2, 8, 12], ['calf-raise', 4, 10, 15, 'Stående'], ['cable-crunch', 2, 10, 15], ['hlr', 2, 8, 12]]],
+  ['Dag 4 – Upper', '', [['incline-smith', 2, 6, 9], ['pec-fly', 2, 8, 12], ['lat-pulldown', 2, 6, 9], ['machine-row', 2, 6, 9], ['shoulder-press', 2, 6, 9], ['lat-raise', 3, 10, 15], ['preacher-curl', 2, 6, 10], ['oh-cable-ext', 2, 8, 12], ['rear-delt-fly', 2, 10, 15], ['wrist-curl', 2, 12, 20]]],
+  ['Dag 5 – Lower', 'Hvile dagen etter', [['rdl', 3, 6, 10], ['leg-press', 3, 6, 10, 'Føttene høyt og bredt'], ['seated-leg-curl', 3, 8, 12], ['leg-ext', 2, 8, 12], ['hip-adductor', 2, 8, 12], ['calf-raise', 4, 10, 15, 'Stående'], ['cable-crunch', 2, 10, 15], ['hlr', 2, 8, 12]]]
 ];
 const repTxt = (lo, hi) => lo ? (hi > lo ? `${lo}–${hi}` : `${lo}`) : '';
-// adds any missing exercises and the plan's templates; an untouched Full body A example makes way for it
+// adds any missing exercises and writes the plan's templates; an untouched Full body A example makes way for it
 function addPlan() {
   for (const [id, name, muscle, type, region] of SEED_EX) if (!exMap().has('x-' + id)) put('exercises', { id: 'x-' + id, name, muscle, type, region, rest: null, seed: 1 });
   PLAN.forEach(([name, note, items], i) => {
-    const id = 't-plan-' + (i + 1); if (S.templates.some(t => t.id === id)) return;
-    put('templates', { id, name, plan: i + 1, note, restAfter: !!note, items: items.map(([ex, sets, reps, hi, cue]) => ({ exId: 'x-' + ex, sets, reps, hi, ...(cue ? { cue } : {}) })) });
+    const id = 't-plan-' + (i + 1), had = S.templates.find(t => t.id === id); // a newer plan replaces the day; when it was last used is kept
+    put('templates', { id, name, plan: i + 1, note, restAfter: !!note, ...(had?.lastUsed ? { lastUsed: had.lastUsed } : {}), items: items.map(([ex, sets, reps, hi, cue]) => ({ exId: 'x-' + ex, sets, reps, hi, ...(cue ? { cue } : {}) })) });
   });
   const ex = S.templates.find(t => t.id === 't-full-a');
   if (ex && ex.seed && !ex.lastUsed && !S.workouts.some(w => w.tplId === ex.id)) del('templates', ex.id);
