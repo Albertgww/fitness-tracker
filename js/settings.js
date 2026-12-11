@@ -132,11 +132,7 @@ A.tgtCopy = () => editCfg((c, b, tab) => { c[tab === 'train' ? 'rest' : 'train']
 I.slotName = el => { const s = S.set.slots[+el.dataset.i]; if (s && el.value.trim()) { s.name = el.value.trim(); saveSet(); } };
 A.slotAdd = () => { S.set.slots.push({ id: 's-' + uid(), name: 'New meal' }); saveSet(); render(); const i = S.set.slots.length - 1; const el = $(`#slot-${i}`); if (el) { el.focus(); el.select(); } };
 A.slotMove = el => { const i = +el.dataset.i, a = S.set.slots; if (i < 1) return; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveSet(); render(); };
-A.slotDel = el => {
-  const i = +el.dataset.i, s = S.set.slots[i]; if (!s || S.set.slots.length < 2) return;
-  const n = S.entries.filter(e => e.slot === s.id).length;
-  undoable(`Removed ${esc(s.name)}${n ? `. Its ${n} entries show under Other` : ''}`, () => { S.set.slots.splice(i, 1); saveSet(); }, () => { S.set.slots.splice(i, 0, s); saveSet(); });
-};
+A.slotDel = el => { const s = S.set.slots[+el.dataset.i]; if (s) delSlot(s.id); };
 
 // ---------- data ----------
 const stamp = () => today();

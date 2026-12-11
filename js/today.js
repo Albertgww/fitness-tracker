@@ -64,7 +64,7 @@ function mealsHtml(d) {
       ${g.es.length ? `<div>${g.es.slice().sort((a, b) => a.ts - b.ts).map(entRow).join('')}</div><div class="mline">${macroTxt(tt.p, tt.c, tt.fat)}${macroSplit(tt.p, tt.c, tt.fat)}</div>`
         : `<div class="empty">${yc ? `<button class="link muted" data-a="copyY" data-v="${esc(g.id)}">${ic('copy', 'xs')}Copy yesterday’s ${esc(g.name.toLowerCase())} (${yc})</button>` : 'Nothing logged'}</div>`}
     </section>`;
-  }).join('');
+  }).join('') + `<button class="btn block ghost-b" data-a="slotNew">${ic('plus', 'sm')}Add meal</button>`;
 }
 const wRow = w => `<button class="wrow" data-a="openW" data-id="${w.id}"><span class="wd"><small>${DOW[dow(w.date)].toUpperCase()}</small><b>${+w.date.slice(8)}</b></span><span class="grow"><span class="t">${esc(w.name)}</span><span class="s">${wStats(w)}</span></span>${prCount(w) ? `<span class="prb" title="Exercises with a PR">${ic('trophy', 'xs')}${prCount(w)}</span>` : ''}${ic('chevR', 'sm dim')}</button>`;
 function todayWorkout(d) {
@@ -120,9 +120,30 @@ A.slotMenu = el => {
     { icon: 'plus', label: 'Add food', fn: () => openPicker({ slot, date: d }) },
     { icon: 'zap', label: 'Quick add', fn: () => openQuick({ slot, date: d }) },
     { icon: 'copy', label: `Copy yesterday’s ${slotName(slot).toLowerCase()}`, fn: () => copyYesterday(slot) },
-    { icon: 'trash', label: `Clear ${slotName(slot).toLowerCase()}`, danger: true, hide: !mine.length, fn: () => undoable(`Cleared ${esc(slotName(slot))}`, () => mine.forEach(e => del('entries', e.id)), () => mine.forEach(e => put('entries', e))) }
+    { icon: 'edit', label: 'Rename meal', fn: () => openSlotName(slot) },
+    { icon: 'trash', label: `Clear ${slotName(slot).toLowerCase()}`, danger: true, hide: !mine.length, fn: () => undoable(`Cleared ${esc(slotName(slot))}`, () => mine.forEach(e => del('entries', e.id)), () => mine.forEach(e => put('entries', e))) },
+    { icon: 'trash', label: 'Delete meal', danger: true, hide: S.set.slots.length < 2, fn: () => delSlot(slot) }
   ]);
 };
+// ---------- add, rename or delete a meal (also in Settings) ----------
+function openSlotName(id) {
+  const s = S.set.slots.find(x => x.id === id);
+  openSheet({ id: 'slotName', title: s ? 'Rename meal' : 'Add meal', render: () => `<label class="fld"><span>Name</span><input id="sn-name" class="in" value="${esc(s?.name || '')}" placeholder="e.g. Pre-workout" autocomplete="off" enterkeyhint="done" data-enter="slotNameSave" data-id="${esc(id || '')}"></label>
+    <button class="btn pri block mt8" data-a="slotNameSave" data-id="${esc(id || '')}">${s ? 'Save' : 'Add meal'}</button>`, focus: '#sn-name' });
+}
+A.slotNew = () => openSlotName(null);
+A.slotNameSave = el => {
+  const inp = $('#sn-name', sheetById('slotName')?.el), name = inp?.value.trim(); if (!name) { shake(inp); toast('Give the meal a name'); return; }
+  const s = S.set.slots.find(x => x.id === el.dataset.id);
+  if (s) s.name = name; else S.set.slots.push({ id: 's-' + uid(), name });
+  saveSet(); closeSheet(sheetById('slotName'), true); render(); toast(s ? 'Meal renamed' : `Added ${esc(name)}`);
+};
+// entries of a deleted meal stay and show under Other; Undo brings the meal back in its place
+function delSlot(id) {
+  const i = S.set.slots.findIndex(x => x.id === id), s = S.set.slots[i]; if (!s || S.set.slots.length < 2) return;
+  const n = S.entries.filter(e => e.slot === s.id).length;
+  undoable(`Deleted ${esc(s.name)}${n ? `. Its ${n} entries show under Other` : ''}`, () => { S.set.slots.splice(i, 1); saveSet(); }, () => { S.set.slots.splice(i, 0, s); saveSet(); });
+}
 A.editEnt = el => {
   const e = S.entries.find(x => x.id === el.dataset.id); if (!e) return;
   if (e.mode === 'quick') return openQuick({ entry: e });

@@ -75,6 +75,7 @@ button:disabled{opacity:.35;cursor:default}
 .btn{min-height:50px;padding:0 18px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.04);color:var(--ink);font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:16px;white-space:nowrap}
 .btn.pri{background:#fff;color:#000;border-color:#fff}
 .btn.danger{background:var(--badbg);color:#ff6b61;border-color:transparent}
+.btn.ghost-b{background:none;border:1px dashed var(--line2);color:var(--ink2);margin-bottom:12px}
 .btn.ghost{background:none;border-color:transparent;color:var(--ink2)}
 .btn.block{width:100%}
 .btn.lg{min-height:56px;font-size:17px}
