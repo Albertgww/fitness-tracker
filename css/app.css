@@ -477,6 +477,18 @@ th{color:var(--ink2);font-weight:650;border-top:0;font-size:12px;letter-spacing:
 th:first-child,td:first-child{text-align:left}
 details summary{cursor:pointer;color:var(--ink2);font-weight:600;min-height:44px;display:flex;align-items:center;font-size:14px}
 
+/* barcode scanner: camera view with an orange (energy) read line */
+.scan-view{position:relative;width:100%;aspect-ratio:4/3;max-height:50vh;max-height:50dvh;border-radius:22px;overflow:hidden;background:#0a0a0c;border:1px solid var(--line2);box-shadow:0 14px 40px -18px rgba(255,122,61,.45)}
+.scan-view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scan-frame{position:absolute;left:9%;right:9%;top:27%;bottom:27%;border:2px solid rgba(255,255,255,.92);border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.42)}
+.scan-frame i{position:absolute;left:10px;right:10px;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:var(--kc);box-shadow:0 0 12px 1px var(--kc);animation:scanl 1.6s ease-in-out infinite alternate}
+@keyframes scanl{from{transform:translateY(-26px)}to{transform:translateY(26px)}}
+.scan-msg{position:absolute;left:12px;right:12px;bottom:10px;text-align:center;font-size:14px;font-weight:650;text-shadow:0 1px 4px #000}
+.scan-torch{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.5)}
+.scan-torch.on{background:#fff;color:#000;border-color:#fff}
+.btn.sq{width:50px;padding:0;flex:none}
+.src-note{font-size:13px;color:var(--ink2);border:1px dashed rgba(255,122,61,.45);border-radius:16px;padding:10px 14px;margin-bottom:14px;line-height:1.45}
+
 /* sheets */
 .sheet-wrap{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-end}
 .sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.66);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0;transition:opacity .22s}

@@ -4,7 +4,7 @@
 VIEWS.food = () => `${banner()}<header class="top"><div><h1 class="h1">Food</h1><div class="sub">Tap a food to log it to ${esc(dayLabel(selDate()).toLowerCase() === 'today' ? 'today' : dayLabel(selDate()))}</div></div><button class="circ add" data-a="newFood" aria-label="New food">${ic('plus')}</button></header>
   <div class="search"><input id="food-q" class="in" type="search" placeholder="Search foods" value="${esc(UI.food.q)}" data-on="foodQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods">${ic('search', 'sm')}</div>
   ${seg('foodSeg', [['all', 'All'], ['fav', 'Favorites'], ['meals', 'Meals']], UI.food.seg)}
-  <div class="chips mt12"><button class="chip" data-a="quickAdd">${ic('zap', 'sm')}Quick add</button><button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button><button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button></div>
+  <div class="chips mt12"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button><button class="chip" data-a="quickAdd">${ic('zap', 'sm')}Quick add</button><button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button><button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button></div>
   <div id="food-list">${foodList(UI.food.q, UI.food.seg, 'log')}</div>`;
 
 function srvLabel(f) {
@@ -53,7 +53,7 @@ function openPicker(o) {
   openSheet({
     id: 'picker', full: true, title: o.ing ? 'Add ingredient' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', ...o },
     render: s => `<div class="search"><input id="pk-q" class="in" type="search" placeholder="Search foods" data-on="pickQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods" value="${esc(s.P.q)}">${ic('search', 'sm')}</div>
-      <div class="chips">${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button></div>
+      <div class="chips"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button>${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button></div>
       <div id="pk-list">${foodList(s.P.q, 'all', ctx)}</div>`,
     focus: finePointer() ? '#pk-q' : null
   });
@@ -162,15 +162,16 @@ A.amDelQ = () => { const e = QA.entry; closeSheet(sheetById('quick'), true); und
 let FE = null;
 A.newFood = el => openFoodEd(null, { name: el?.dataset?.v || '' });
 A.editFood = el => { const f = foodMap().get(el.dataset.id); if (!f) return; closeSheet(sheetById('amount'), true); f.kind === 'recipe' ? openRecipe(f) : openFoodEd(f); };
+// o.pre fills in a new food (from a scan), o.src is a note shown on top, o.log opens the amount sheet after saving
 function openFoodEd(f, o = {}) {
-  const shownServ = x => x.unit === 'g' ? nstr(gOut(x.serving), 1) : nstr(x.serving, 2);
-  FE = f ? { ...f, _serv: shownServ(f), _gpu: f.gPerUnit ? nstr(gOut(f.gPerUnit), 1) : '', _kcal: nstr(f.kcal, 1), _p: nstr(f.p, 1), _c: nstr(f.c, 1), _fat: nstr(f.fat, 1), _fib: f.fib ? nstr(f.fib, 1) : '' }
-    : { id: 'f-' + uid(), kind: 'food', name: o.name || '', unit: 'g', serving: 100, servingName: '', gPerUnit: null, fav: false, _serv: nstr(gOut(100), 1), _gpu: '', _kcal: '', _p: '', _c: '', _fat: '', _fib: '' };
-  openSheet({ id: 'foodEd', title: f ? 'Edit food' : 'New food', render: foodEdBody, focus: f || !finePointer() ? null : '#fe-name' });
+  const shownServ = x => x.unit === 'g' ? nstr(gOut(x.serving), 1) : nstr(x.serving, 2), n1 = v => v != null ? nstr(v, 1) : '';
+  const b = f || { id: 'f-' + uid(), kind: 'food', name: o.name || '', unit: 'g', serving: 100, servingName: '', gPerUnit: null, fav: false, ...o.pre };
+  FE = { ...b, _serv: shownServ(b), _gpu: b.gPerUnit ? nstr(gOut(b.gPerUnit), 1) : '', _kcal: n1(b.kcal), _p: n1(b.p), _c: n1(b.c), _fat: n1(b.fat), _fib: b.fib ? nstr(b.fib, 1) : '', _bc: b.barcode || '', _src: o.src || '', _log: !!o.log };
+  openSheet({ id: 'foodEd', title: f ? 'Edit food' : 'New food', render: foodEdBody, focus: f || b.name || !finePointer() ? null : '#fe-name' });
 }
 function foodEdBody() {
   const u = FE.unit === 'g' ? foodU() : (FE.servingName || 'unit');
-  return `<label class="fld"><span>Name</span><input id="fe-name" class="in" value="${esc(FE.name)}" data-on="fe" data-k="name" autocomplete="off" placeholder="e.g. Cottage cheese"></label>
+  return `${FE._src ? `<div class="src-note">${FE._src}</div>` : ''}<label class="fld"><span>Name</span><input id="fe-name" class="in" value="${esc(FE.name)}" data-on="fe" data-k="name" autocomplete="off" placeholder="e.g. Cottage cheese"></label>
     <div class="lbl">Serving</div>
     <div class="row"><div class="grow">${unitIn('fe-serv', FE._serv, FE.unit === 'g' ? foodU() : 'unit', { dec: 1, on: 'fe', attrs: 'data-k="_serv"', label: 'Serving size' })}</div>${seg('feUnit', [['g', foodU()], ['unit', 'unit']], FE.unit, 'w-auto')}</div>
     <div class="f2 mt12">
@@ -188,6 +189,7 @@ function foodEdBody() {
       <label class="fld"><span>Fiber (optional)</span>${unitIn('fe-fib', FE._fib, 'g', { dec: 1, on: 'fe', attrs: 'data-k="_fib"', label: 'Fiber' })}</label>
     </div>
     <div class="muted sm" id="fe-auto">${feAuto()}</div>
+    <div class="fld mt12"><span>Barcode (optional)</span><div class="row"><input id="fe-bc" class="in num grow" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(FE._bc)}" data-on="fe" data-k="_bc" placeholder="Scan it to find this food in one step" aria-label="Barcode"><button class="btn sq" data-a="feScan" aria-label="Scan barcode">${ic('barcode')}</button></div></div>
     <div class="li-in"><span class="grow">Favorite<span class="d">Shown near the top of search</span></span>${sw('fe-fav', FE.fav, 'feFav')}</div>
     <div class="row mt16">${foodMap().has(FE.id) ? `<button class="btn danger" data-a="feDel" aria-label="Delete food">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="feSave">Save</button></div>`;
 }
@@ -195,6 +197,7 @@ const feNum = k => { const v = num(FE[k]); return Number.isFinite(v) && v >= 0 ?
 function feAuto() { const k = num(FE._kcal); if (Number.isFinite(k) && k > 0) return ''; const a = feNum('_p') * 4 + feNum('_c') * 4 + feNum('_fat') * 9; return a ? `Calories from macros: ${Math.round(a)} kcal` : 'Leave calories blank to work them out from the macros (4 / 4 / 9).'; }
 I.fe = el => { FE[el.dataset.k] = el.value; const a = $('#fe-auto'); if (a) a.textContent = feAuto(); };
 C.feFav = el => { FE.fav = el.checked; };
+A.feScan = () => openScan(code => { FE._bc = code; refreshSheet('foodEd'); });
 A.feUnit = el => {
   const u = el.dataset.v; if (u === FE.unit) return;
   if (u === 'unit') { FE._gpu = FE._serv; FE._serv = '1'; } else { FE._serv = FE._gpu || nstr(gOut(100), 1); }
@@ -205,14 +208,19 @@ A.feSave = () => {
   const sv = num(FE._serv); if (!(sv > 0)) { shake($('#fe-serv')); toast('Enter a serving size'); return; }
   const p = feNum('_p'), c = feNum('_c'), fat = feNum('_fat'), k = num(FE._kcal), kcal = Number.isFinite(k) && k > 0 ? k : p * 4 + c * 4 + fat * 9;
   if (!(kcal > 0)) { shake($('#fe-k')); toast('Enter calories or macros'); return; }
+  const bc = bcNorm(FE._bc); if (bc && !bcValid(bc)) { shake($('#fe-bc')); toast('Check the barcode number'); return; }
   const gpu = num(FE._gpu);
-  const rec = { ...FE, name, serving: FE.unit === 'g' ? gIn(sv) : sv, gPerUnit: FE.unit === 'unit' && gpu > 0 ? gIn(gpu) : null, kcal, p, c, fat, fib: feNum('_fib') };
-  for (const key of Object.keys(rec)) if (key.startsWith('_')) delete rec[key];
-  const isNew = !foodMap().has(rec.id);
+  const rec = { ...FE, name, serving: FE.unit === 'g' ? gIn(sv) : sv, gPerUnit: FE.unit === 'unit' && gpu > 0 ? gIn(gpu) : null, kcal, p, c, fat, fib: feNum('_fib'), barcode: bc || undefined };
+  for (const key of Object.keys(rec)) if (key.startsWith('_') || rec[key] === undefined) delete rec[key];
+  const isNew = !foodMap().has(rec.id), log = FE._log;
+  // one food per barcode: the barcode moves off any other food that had it
+  const had = bc ? S.foods.filter(x => x.barcode === bc && x.id !== rec.id) : [];
+  had.forEach(x => { const y = { ...x }; delete y.barcode; put('foods', y); });
   put('foods', rec); closeSheet(sheetById('foodEd'), true); refreshAll();
-  toast(isNew ? `Saved ${esc(name)}` : 'Food updated');
+  toast((isNew ? `Saved ${esc(name)}` : 'Food updated') + (had.length ? ` · barcode moved from ${esc(had[0].name)}` : ''));
   const pk = sheetById('picker');
   if (isNew && pk) pk.P.ing ? openAmount({ food: rec, ing: pk.P.ing }) : openAmount({ food: rec, date: pk.P.date, slot: pk.P.slot, picker: true });
+  else if (isNew && log) openAmount({ food: rec, date: selDate(), slot: guessSlot() });
 };
 A.feDel = () => {
   const f = foodMap().get(FE.id); if (!f) return; closeSheet(sheetById('foodEd'), true);

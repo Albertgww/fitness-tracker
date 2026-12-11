@@ -61,6 +61,7 @@ const sheetById = id => SHEETS.find(x => x.id === id);
 function closeSheet(s = topSheet(), quiet, fromPop) {
   if (!s) return; const i = SHEETS.indexOf(s); if (i < 0) return;
   SHEETS.splice(i, 1);
+  if (s.cleanup) try { s.cleanup(s); } catch (e) { console.error(e); } // runs on every close, quiet or not (e.g. stops the camera)
   s.el.classList.remove('open'); setTimeout(() => s.el.remove(), 260);
   if (!SHEETS.length) document.body.classList.remove('lock');
   if (!SHEETS.length && !fromPop) disarmHist();
