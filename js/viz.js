@@ -6,7 +6,7 @@
 // colours: one per job. Macros are a validated categorical set (dark surface, CVD-checked).
 const CLR = { kcal: '#ff7a3d', kcalA: '#ffb340', p: '#4a90f0', c: '#14b48c', fat: '#c86cf0', train: '#b8f53a', body: '#5ac8fa', gold: '#ffd60a', bad: '#ff453a', off: '#2a2a2f', rest: '#ff9f0a', restA: '#ffd23f' };
 const MCLR = { p: CLR.p, c: CLR.c, fat: CLR.fat };
-const MUSCLE_CLR = { Chest: '#ff5c8a', Back: '#4a90f0', Shoulders: '#ffb340', Biceps: '#c86cf0', Triceps: '#c86cf0', Forearms: '#c86cf0', Core: '#2fd5e6', Quads: '#b8f53a', Hamstrings: '#b8f53a', Glutes: '#b8f53a', Calves: '#b8f53a', 'Full body': '#ff7a3d', Cardio: '#ff453a' };
+const MUSCLE_CLR = { Chest: '#ff5c8a', Back: '#4a90f0', Shoulders: '#ffb340', Biceps: '#c86cf0', Triceps: '#c86cf0', Forearms: '#c86cf0', Core: '#2fd5e6', Quads: '#b8f53a', Hamstrings: '#b8f53a', Glutes: '#b8f53a', Adductors: '#b8f53a', Calves: '#b8f53a', 'Full body': '#ff7a3d', Cardio: '#ff453a' };
 const muscleClr = m => MUSCLE_CLR[m] || '#a5a5ab';
 function mix(a, b, t) {
   const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);

@@ -193,8 +193,8 @@ const foodMap = memo(() => new Map(S.foods.map(f => [f.id, f])));
 const exName = id => exMap().get(id)?.name || 'Exercise';
 
 // ---------- defaults ----------
-const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Core', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Full body', 'Cardio'];
-const LOWER = new Set(['Quads', 'Hamstrings', 'Glutes', 'Calves']);
+const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Core', 'Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves', 'Full body', 'Cardio'];
+const LOWER = new Set(['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves']);
 const EXTYPES = { wr: 'Weight + reps', bw: 'Bodyweight + reps', time: 'Time', dist: 'Distance' };
 const defMacros = c => ({ kcalMode: 'macros', kcal: 2500, p: { mode: 'perkg', v: 2.0 }, fat: { mode: 'perkg', v: 0.9 }, c: { mode: 'perkg', v: c } });
 const defTargetCfg = () => ({ ref: 'avg7', fixedKg: 80, split: false, train: defMacros(3.5), rest: defMacros(2.5) });
@@ -202,7 +202,7 @@ function defaultSettings() {
   return {
     v: 1, bwUnit: 'kg', liftUnit: 'kg', splitUnits: false, foodUnit: 'g', stepKg: 2.5, stepLb: 5,
     restDefault: 180, restSound: true, restVibrate: true, showRpe: false, keepAwake: true,
-    weeklyGoal: 3, nutTol: 10, protMin: 90, nutWeekGoal: 5, manualKg: 80,
+    weeklyGoal: 5, nutTol: 10, protMin: 90, nutWeekGoal: 5, manualKg: 80,
     slots: [{ id: 'breakfast', name: 'Breakfast' }, { id: 'lunch', name: 'Lunch' }, { id: 'dinner', name: 'Dinner' }, { id: 'snacks', name: 'Snacks' }],
     targetHistory: [{ from: '2000-01-01', cfg: defTargetCfg() }]
   };
@@ -216,6 +216,8 @@ function migrate() {
   if (!S.meta) S.meta = {};
   // v2.1: the default rest became 3:00; move installs still on the old 2:00 default, once
   if (!S.meta.rest3) { if (S.set.restDefault === 120) { S.set.restDefault = 180; saveSet(); } S.meta.rest3 = 1; saveMeta(); }
+  // v2.3: the 5-day plan becomes the default, once; a weekly goal still on the old default 3 follows the plan's 5 days
+  if (!S.meta.plan5) { addPlan(); if (S.set.weeklyGoal === 3) { S.set.weeklyGoal = 5; saveSet(); } S.meta.plan5 = 1; saveMeta(); }
 }
 
 // ---------- nutrition basics ----------
@@ -260,8 +262,34 @@ const SEED_EX = [
   ['face-pull', 'Face pull', 'Shoulders', 'wr', 'upper'], ['curl', 'Biceps curl', 'Biceps', 'wr', 'upper'],
   ['hammer-curl', 'Hammer curl', 'Biceps', 'wr', 'upper'], ['pushdown', 'Triceps pushdown', 'Triceps', 'wr', 'upper'],
   ['skull', 'Skull crusher', 'Triceps', 'wr', 'upper'], ['plank', 'Plank', 'Core', 'time', 'upper'],
-  ['hlr', 'Hanging leg raise', 'Core', 'bw', 'upper'], ['run', 'Running', 'Cardio', 'dist', 'lower'], ['rower', 'Rowing machine', 'Cardio', 'dist', 'upper']
+  ['hlr', 'Hanging leg raise', 'Core', 'bw', 'upper'], ['run', 'Running', 'Cardio', 'dist', 'lower'], ['rower', 'Rowing machine', 'Cardio', 'dist', 'upper'],
+  // added with the 5-day plan (v2.3)
+  ['incline-smith', 'Incline Smith press', 'Chest', 'wr', 'upper'], ['chest-press', 'Chest press', 'Chest', 'wr', 'upper'], ['pec-fly', 'Pec fly', 'Chest', 'wr', 'upper'],
+  ['shoulder-press', 'Shoulder press', 'Shoulders', 'wr', 'upper'], ['rear-delt-fly', 'Rear delt fly', 'Shoulders', 'wr', 'upper'],
+  ['skull-rope', 'Skull crusher (rope)', 'Triceps', 'wr', 'upper'], ['oh-cable-ext', 'Overhead cable extension (rope)', 'Triceps', 'wr', 'upper'],
+  ['machine-row', 'Machine row', 'Back', 'wr', 'upper'], ['close-cable-row', 'Seated close-grip cable row', 'Back', 'wr', 'upper'],
+  ['preacher-curl', 'Preacher curl', 'Biceps', 'wr', 'upper'], ['rev-wrist-curl', 'Reverse cable wrist curl', 'Forearms', 'wr', 'upper'], ['wrist-curl', 'Cable wrist curl', 'Forearms', 'wr', 'upper'],
+  ['seated-leg-curl', 'Seated hamstring curl', 'Hamstrings', 'wr', 'lower'], ['hip-adductor', 'Hip adductor', 'Adductors', 'wr', 'lower'], ['cable-crunch', 'Cable crunch', 'Core', 'wr', 'upper']
 ];
+// The user's 5-day plan, the default templates: [exercise, sets, reps low, reps high, cue]. Rest after day 3 and day 5.
+const PLAN = [
+  ['Dag 1 – Push', '', [['incline-smith', 3, 6, 9], ['chest-press', 2, 6, 9], ['pec-fly', 3, 8, 12], ['shoulder-press', 2, 6, 9], ['lat-raise', 3, 10, 15], ['skull-rope', 2, 8, 12], ['pushdown', 2, 8, 12]]],
+  ['Dag 2 – Pull', '', [['lat-pulldown', 3, 6, 9], ['machine-row', 3, 6, 9, 'Bredt grep'], ['close-cable-row', 2, 6, 9, 'Albuene inntil'], ['rear-delt-fly', 2, 10, 15], ['preacher-curl', 2, 6, 10], ['hammer-curl', 2, 8, 12], ['rev-wrist-curl', 2, 12, 20], ['wrist-curl', 2, 12, 20]]],
+  ['Dag 3 – Legs + Abs', 'Hvile dagen etter', [['leg-press', 3, 6, 10, 'Føttene litt lavt'], ['leg-ext', 3, 8, 12, 'Len deg bakover'], ['rdl', 2, 6, 10], ['seated-leg-curl', 3, 8, 12], ['calf-raise', 3, 10, 15, 'Stående'], ['cable-crunch', 3, 10, 15]]],
+  ['Dag 4 – Upper', '', [['incline-smith', 2, 6, 9], ['pec-fly', 2, 8, 12], ['lat-pulldown', 2, 6, 9], ['machine-row', 2, 6, 9], ['lat-raise', 3, 10, 15], ['preacher-curl', 2, 6, 10], ['oh-cable-ext', 2, 8, 12], ['rear-delt-fly', 2, 10, 15]]],
+  ['Dag 5 – Lower', 'Hvile dagen etter', [['rdl', 3, 6, 10], ['leg-press', 3, 6, 10, 'Føttene høyt og bredt'], ['seated-leg-curl', 2, 8, 12], ['leg-ext', 2, 8, 12], ['hip-adductor', 2, 8, 12], ['calf-raise', 3, 10, 15, 'Stående'], ['hlr', 2, 8, 12]]]
+];
+const repTxt = (lo, hi) => lo ? (hi > lo ? `${lo}–${hi}` : `${lo}`) : '';
+// adds any missing exercises and the plan's templates; an untouched Full body A example makes way for it
+function addPlan() {
+  for (const [id, name, muscle, type, region] of SEED_EX) if (!exMap().has('x-' + id)) put('exercises', { id: 'x-' + id, name, muscle, type, region, rest: null, seed: 1 });
+  PLAN.forEach(([name, note, items], i) => {
+    const id = 't-plan-' + (i + 1); if (S.templates.some(t => t.id === id)) return;
+    put('templates', { id, name, plan: i + 1, note, restAfter: !!note, items: items.map(([ex, sets, reps, hi, cue]) => ({ exId: 'x-' + ex, sets, reps, hi, ...(cue ? { cue } : {}) })) });
+  });
+  const ex = S.templates.find(t => t.id === 't-full-a');
+  if (ex && ex.seed && !ex.lastUsed && !S.workouts.some(w => w.tplId === ex.id)) del('templates', ex.id);
+}
 // [id, name, unit, serving, servingName, gPerUnit, kcal, protein, carbs, fat, fiber] per serving
 const SEED_FOODS = [
   ['chicken', 'Chicken breast, raw', 'g', 100, '', null, 120, 22.5, 0, 2.6, 0],
@@ -283,7 +311,6 @@ function seedBase() {
   for (const [id, name, unit, serving, servingName, gPerUnit, kcal, p, c, fat, fib] of SEED_FOODS)
     put('foods', { id: 'f-' + id, kind: 'food', name, unit, serving, servingName, gPerUnit, kcal, p, c, fat, fib, fav: false, seed: 1 });
   put('foods', { ...buildRecipe({ id: 'f-r-oats', name: 'Overnight oats', items: [{ foodId: 'f-oats', amt: 60, mode: 'g' }, { foodId: 'f-yogurt', amt: 150, mode: 'g' }, { foodId: 'f-milk', amt: 100, mode: 'g' }, { foodId: 'f-banana', amt: 1, mode: 'srv' }], totalG: 0, portions: 1 }), fav: false, seed: 1 });
-  put('templates', { id: 't-full-a', name: 'Full body A', items: [{ exId: 'x-squat', sets: 3, reps: 5 }, { exId: 'x-bench', sets: 3, reps: 5 }, { exId: 'x-row', sets: 3, reps: 8 }, { exId: 'x-pullup', sets: 3, reps: 8 }], seed: 1 });
   S.meta = { seeded: 1 }; saveMeta();
 }
 

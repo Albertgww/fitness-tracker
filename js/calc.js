@@ -218,7 +218,8 @@ const wStats = w => `${plural(w.sum?.sets || 0, 'set')} · ${fmtVol(w.sum?.vol |
 function progHint(it, ex) {
   if (!ex || ex.type !== 'wr') return null;
   const last = lastItem(it.exId, S.active ? S.active.start : Infinity); if (!last) return null;
-  const target = last.tReps || it.tReps; if (!target) return null;
+  // with a rep range, the weight goes up once every working set reached the top of it (double progression)
+  const range = !!(last.tHi || (!last.tReps && it.tHi)), target = last.tHi || last.tReps || it.tHi || it.tReps; if (!target) return null;
   const ws = last.sets.filter(s => s.k === 'n'); if (!ws.length || !ws.every(s => s.done && s.reps >= target)) return null;
   const top = Math.max(...ws.map(s => s.kg || 0)); if (!(top > 0)) return null;
   const lb = liftU() === 'lb', lower = ex.region === 'lower', inc = lower ? (lb ? 10 : 5) : (lb ? 5 : 2.5), step = stepLift();
@@ -226,7 +227,7 @@ function progHint(it, ex) {
   const kg = liftIn(disp);
   const cur = it.sets.filter(s => s.k === 'n').map(s => s.kg || 0);
   if (cur.length && Math.min(...cur) >= kg - 0.01) return null;
-  return { kg, inc };
+  return { kg, inc, range };
 }
 function muscleVolume(from) {
   const m = new Map();

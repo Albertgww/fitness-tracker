@@ -1,5 +1,5 @@
 /* Fitness tracker · offline cache. Bump VERSION when any file changes. */
-const VERSION = 'ft-v4';
+const VERSION = 'ft-v5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/core.js', 'js/calc.js', 'js/ui.js', 'js/viz.js', 'js/charts.js', 'js/today.js', 'js/food.js', 'js/scan.js','js/workout.js', 'js/progress.js', 'js/settings.js', 'js/app.js',
   'vendor/barcode-detector.js', 'vendor/zxing_reader.wasm',

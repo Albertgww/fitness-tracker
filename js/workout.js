@@ -5,7 +5,7 @@ VIEWS.workout = () => S.active ? sessionView() : workoutHome();
 
 // ---------- home ----------
 function workoutHome() {
-  const tpls = S.templates.slice().sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0) || a.name.localeCompare(b.name));
+  const { tpls, next, restToday } = tplOrder();
   const recent = doneWorkouts().slice(0, 3), ws = wkStart(today()), n = weekCount(ws), g = S.set.weeklyGoal, tr = trainStreaks();
   return `${demoNote()}<header class="top"><div><div class="cap">${n >= g ? 'Weekly goal reached' : `${g - n} to go this week`}</div><h1 class="h1">Workout</h1></div></header>
   <section class="card glow hero-w" style="--g:${CLR.train}">
@@ -15,16 +15,26 @@ function workoutHome() {
     <button class="btn pri block lg mt16" data-a="startW">${ic('plus')}Start empty workout</button>
   </section>
   <div class="sec-h"><span class="h2">Templates</span><button class="chip" data-a="newTpl">${ic('plus', 'sm')}New</button></div>
-  ${tpls.length ? tpls.map(tplCard).join('') : `<div class="card empty-state">Save a routine like Push, Pull or Legs to start it in one tap.</div>`}
+  ${restToday ? `<div class="rest-note">${ic('timer', 'sm')}<span>Hviledag i dag. Neste: <b>${esc(next.name)}</b></span></div>` : ''}
+  ${tpls.length ? tpls.map(t => tplCard(t, t === next)).join('') : `<div class="card empty-state">Save a routine like Push, Pull or Legs to start it in one tap.</div>`}
   <div class="sec-h"><span class="h2">Rest timer</span></div>
   ${restCard()}
   <div class="sec-h"><span class="h2">Recent</span><button class="chip" data-a="goHistory">All history</button></div>
   ${recent.length ? `<div class="card pad0">${recent.map(wRow).join('')}</div>` : '<div class="card empty-state">Finished workouts show up here.</div>'}
   <div class="list mt12"><button class="li" data-a="exLib">${ic('list')}<span class="t">Exercise library<span class="d">${S.exercises.filter(e => !e.hidden).length} exercises · add your own</span></span>${ic('chevR', 'sm dim')}</button></div>`;
 }
-const tplCard = t => `<section class="card tpl"><div class="row"><div class="grow"><div class="t">${esc(t.name)}${t.seed ? '<span class="tag">Example</span>' : ''}${t.demo ? '<span class="tag">Sample</span>' : ''}</div></div><button class="icon-btn" data-a="tplMenu" data-id="${t.id}" aria-label="${esc(t.name)} options">${ic('more')}</button></div>
-  <div class="tpl-ex">${t.items.map(x => `<span>${mdot(muscleClr(exMap().get(x.exId)?.muscle))}${esc(exName(x.exId))}<b class="num">${x.sets}×${x.reps}</b></span>`).join('') || '<span class="muted">No exercises</span>'}</div>
-  <button class="btn pri block mt12" data-a="startW" data-id="${t.id}">${ic('play', 'sm')}Start ${esc(t.name)}</button></section>`;
+// the plan's days in order, starting with the day after the last finished plan workout
+function tplOrder() {
+  const plan = S.templates.filter(t => t.plan).sort((a, b) => a.plan - b.plan);
+  const other = S.templates.filter(t => !t.plan).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0) || a.name.localeCompare(b.name));
+  if (!plan.length) return { tpls: other, next: null, restToday: false };
+  const lastW = doneWorkouts().find(w => plan.some(t => t.id === w.tplId)), lastT = lastW && plan.find(t => t.id === lastW.tplId);
+  const k = lastT ? (plan.indexOf(lastT) + 1) % plan.length : 0, rot = plan.slice(k).concat(plan.slice(0, k));
+  return { tpls: rot.concat(other), next: rot[0], restToday: !!(lastT?.restAfter && lastW.date === addDays(today(), -1)) };
+}
+const tplCard = (t, isNext) => `<section class="card tpl${isNext ? ' next' : ''}"><div class="row"><div class="grow"><div class="t">${esc(t.name)}${isNext ? '<span class="tag next">Neste</span>' : ''}${t.seed ? '<span class="tag">Example</span>' : ''}${t.demo ? '<span class="tag">Sample</span>' : ''}</div>${t.note ? `<div class="muted xs">${esc(t.note)}</div>` : ''}</div><button class="icon-btn" data-a="tplMenu" data-id="${t.id}" aria-label="${esc(t.name)} options">${ic('more')}</button></div>
+  <div class="tpl-ex">${t.items.map(x => `<span>${mdot(muscleClr(exMap().get(x.exId)?.muscle))}${esc(exName(x.exId))}<b class="num">${x.sets}×${repTxt(x.reps, x.hi)}</b></span>`).join('') || '<span class="muted">No exercises</span>'}</div>
+  <button class="btn ${isNext || !t.plan ? 'pri' : ''} block mt12" data-a="startW" data-id="${t.id}">${ic('play', 'sm')}Start ${esc(t.name)}</button></section>`;
 const REST_PRESETS = [60, 90, 120, 150, 180, 240];
 const restTag = v => v % 60 === 0 ? `${v / 60} min` : `${fmtClock(v)}`;
 function restCard() {
@@ -158,13 +168,13 @@ function setTxt(s, type) {
 }
 let saveAT = null;
 function saveActive(now) { VER++; clearTimeout(saveAT); if (now) putKV('active', S.active); else saveAT = setTimeout(() => S.active && putKV('active', S.active), 300); }
-function makeItem(exId, tSets, tReps) {
+function makeItem(exId, tSets, tReps, tHi, cue) {
   const ex = exMap().get(exId), prev = prevSets(exId);
   const base = s => ({ k: s?.k || 'n', kg: s?.kg ?? null, reps: s?.reps ?? (tReps || null), rpe: null, sec: s?.sec ?? null, km: s?.km ?? null, min: s?.min ?? null, done: false, pr: null });
   let sets = prev.map(base);
   if (!sets.length) sets = Array.from({ length: tSets || 3 }, () => base(null));
   else if (tSets) { let n = sets.filter(s => s.k === 'n').length; while (n < tSets) { const last = sets.filter(s => s.k === 'n').pop() || base(null); sets.push({ ...last, k: 'n', done: false, pr: null }); n++; } }
-  return { exId, name: ex?.name || 'Exercise', rest: ex?.rest || S.set.restDefault, tSets: tSets || null, tReps: tReps || null, notes: '', sets, act: null };
+  return { exId, name: ex?.name || 'Exercise', rest: ex?.rest || S.set.restDefault, tSets: tSets || null, tReps: tReps || null, ...(tHi > tReps ? { tHi } : {}), ...(cue ? { cue } : {}), notes: '', sets, act: null };
 }
 function startWorkout(items, name, tplId) {
   if (S.active) { UI.tab = 'workout'; render(); toast('Finish or discard the current workout first'); return; }
@@ -175,7 +185,7 @@ A.startW = el => {
   const t = S.templates.find(x => x.id === el?.dataset?.id);
   if (!t) return startWorkout([], `${DOWL[dow(today())]} workout`);
   put('templates', { ...t, lastUsed: Date.now() });
-  startWorkout(t.items.filter(x => exMap().has(x.exId)).map(x => makeItem(x.exId, x.sets, x.reps)), t.name, t.id);
+  startWorkout(t.items.filter(x => exMap().has(x.exId)).map(x => makeItem(x.exId, x.sets, x.reps, x.hi, x.cue)), t.name, t.id);
 };
 const actIdx = it => (it.act != null && it.act < it.sets.length) ? it.act : it.sets.findIndex(s => !s.done);
 // the exercise you are on: the one you last touched while it still has an open set, else the first with sets left
@@ -244,11 +254,11 @@ function itemCard(it, i, isCur) {
     if (s.done && S.timer?.setAt && s.at === S.timer.setAt) rows += restRow();
   });
   return `<section class="card ex ${isCur ? 'cur' : ''} ${allDone ? 'fin' : ''}" id="it-${i}" style="--c:${c}">
-    <div class="ex-h"><button class="ex-n" data-a="exDetail" data-id="${it.exId}"><span class="ex-m">${mdot(c)}${esc(ex.muscle || 'Exercise')}${it.tSets ? ` · goal ${it.tSets}${it.tReps ? ` × ${it.tReps}` : ' sets'}` : ''}</span><span class="t">${esc(ex.name)}</span></button>
+    <div class="ex-h"><button class="ex-n" data-a="exDetail" data-id="${it.exId}"><span class="ex-m">${mdot(c)}${esc(ex.muscle || 'Exercise')}${it.tSets ? ` · goal ${it.tSets}${it.tReps ? ` × ${repTxt(it.tReps, it.tHi)}` : ' sets'}` : ''}</span><span class="t">${esc(ex.name)}</span>${it.cue ? `<span class="ex-cue">${esc(it.cue)}</span>` : ''}</button>
       ${allDone ? `<span class="ex-done">${ic('check', 'xs')}Done</span>` : hist.length > 1 ? `<span class="ex-sp" aria-hidden="true">${spark(hist, { color: c, w: 64, h: 28, dots: false, pad: 4 })}</span>` : ''}
       <button class="chip sm" data-a="itRest" data-it="${i}" aria-label="Rest between sets ${fmtClock(it.rest)}. Tap to change">${ic('timer', 'xs')}${fmtClock(it.rest)}</button>
       <button class="icon-btn" data-a="itMenu" data-it="${i}" aria-label="${esc(ex.name)} options">${ic('more')}</button></div>
-    ${hint && !allDone ? `<div class="hint">${ic('up', 'xs')}<span class="grow">You hit every rep last time. Try <b>${fmtLift(hint.kg)} ${liftU()}</b></span><button class="chip sm on" data-a="applyHint" data-it="${i}">Use</button></div>` : ''}
+    ${hint && !allDone ? `<div class="hint">${ic('up', 'xs')}<span class="grow">${hint.range ? 'You reached the top of the range last time' : 'You hit every rep last time'}. Try <b>${fmtLift(hint.kg)} ${liftU()}</b></span><button class="chip sm on" data-a="applyHint" data-it="${i}">Use</button></div>` : ''}
     <div class="sets">${rows}</div>
     <div class="ex-f"><button class="link" data-a="addSet" data-it="${i}">${ic('plus', 'xs')}Add set</button>${it.sets.length ? `<button class="link" data-a="delSet" data-it="${i}">${ic('minus', 'xs')}Remove set</button>` : ''}${!it.notes && !it.showNote ? `<button class="link" data-a="itNote" data-it="${i}">${ic('note', 'xs')}Note</button>` : ''}</div>
     ${it.notes || it.showNote ? `<textarea id="nt-${i}" class="in sm" rows="2" data-on="itNotes" data-it="${i}" placeholder="Note for ${esc(ex.name)}">${esc(it.notes || '')}</textarea>` : ''}
@@ -347,7 +357,7 @@ A.itMenu = el => {
     { icon: 'up', label: 'Move up', hide: i === 0, fn: () => moveItem(i, -1) },
     { icon: 'down', label: 'Move down', hide: i === w.items.length - 1, fn: () => moveItem(i, 1) },
     { icon: 'note', label: it.notes || it.showNote ? 'Edit note' : 'Add note', fn: () => { it.showNote = true; render(); $(`#nt-${i}`)?.focus(); } },
-    { icon: 'repeat', label: 'Replace exercise', fn: () => openExPicker(id => { w.items[i] = makeItem(id, it.tSets, it.tReps); saveActive(true); render(); }, 'Replace with') },
+    { icon: 'repeat', label: 'Replace exercise', fn: () => openExPicker(id => { w.items[i] = makeItem(id, it.tSets, it.tReps, it.tHi); saveActive(true); render(); }, 'Replace with') },
     { icon: 'trophy', label: 'History & PRs', fn: () => openExDetail(it.exId) },
     { icon: 'trash', label: 'Remove exercise', danger: true, fn: () => undoable(`Removed ${esc(exName(it.exId))}`, () => { w.items.splice(w.items.indexOf(it), 1); saveActive(true); }, () => { if (S.active === w) { w.items.splice(i, 0, it); saveActive(true); } }) }
   ]);
@@ -388,7 +398,7 @@ function showSummary(w, edited) {
 }
 A.saveAsTpl = el => {
   const w = S.workouts.find(x => x.id === el.dataset.id); if (!w) return;
-  const t = { id: 't-' + uid(), name: w.name, items: w.items.map(it => { const ws = it.sets.filter(s => s.k === 'n'); return { exId: it.exId, sets: ws.length || it.sets.length, reps: it.tReps || ws[0]?.reps || it.sets[0]?.reps || 8 }; }) };
+  const t = { id: 't-' + uid(), name: w.name, items: w.items.map(it => { const ws = it.sets.filter(s => s.k === 'n'); return { exId: it.exId, sets: ws.length || it.sets.length, reps: it.tReps || ws[0]?.reps || it.sets[0]?.reps || 8, ...(it.tHi ? { hi: it.tHi } : {}), ...(it.cue ? { cue: it.cue } : {}) }; }) };
   put('templates', t); closeSheet(sheetOf(el)); render(); toast(`Template “${esc(t.name)}” saved`);
 };
 
@@ -409,7 +419,7 @@ A.repeatW = el => {
   const w = S.workouts.find(x => x.id === el.dataset.id); if (!w) return;
   if (S.active) { toast('Finish or discard the current workout first'); return; }
   closeSheet(sheetById('wd'), true);
-  startWorkout(w.items.filter(it => exMap().has(it.exId)).map(it => { const ws = it.sets.filter(s => s.k === 'n'); return makeItem(it.exId, ws.length || it.sets.length, it.tReps || ws[0]?.reps); }), w.name, w.tplId);
+  startWorkout(w.items.filter(it => exMap().has(it.exId)).map(it => { const ws = it.sets.filter(s => s.k === 'n'); return makeItem(it.exId, ws.length || it.sets.length, it.tReps || ws[0]?.reps, it.tHi, it.cue); }), w.name, w.tplId);
 };
 A.editW = el => {
   const w = S.workouts.find(x => x.id === el.dataset.id); if (!w) return;
@@ -602,12 +612,19 @@ function openTplEd(t) {
   openSheet({
     id: 'tpl', full: true, title: t ? 'Edit template' : 'New template', render: () => `<label class="fld"><span>Name</span><input id="te-name" class="in" value="${esc(TE.name)}" data-on="teName" placeholder="e.g. Push" autocomplete="off"></label>
       <div class="card-h mt12"><span class="h3">Exercises</span><button class="chip" data-a="teAdd">${ic('plus', 'sm')}Add</button></div>
-      <div class="card pad0">${TE.items.length ? `<div class="te-row muted xs" style="border:0"><span>Exercise</span><span style="text-align:center">Sets</span><span></span><span style="text-align:center">Reps</span><span></span></div>` + TE.items.map((x, i) => `<div class="te-row"><span class="t">${esc(exName(x.exId))}</span>${numIn(`te-s-${i}`, x.sets, { on: 'teF', attrs: `data-i="${i}" data-k="sets"`, label: 'Sets' })}<span class="muted">×</span>${numIn(`te-r-${i}`, x.reps, { on: 'teF', attrs: `data-i="${i}" data-k="reps"`, label: 'Reps' })}<button class="icon-btn" data-a="teMenu" data-i="${i}" aria-label="Options">${ic('more')}</button></div>`).join('') : '<div class="empty" style="padding:14px 0">No exercises yet</div>'}</div>
+      <div class="card pad0">${TE.items.length ? `<div class="te-row muted xs" style="border:0;padding-bottom:0"><span style="text-align:center">Sets</span><span></span><span style="text-align:center">Reps</span><span></span></div>` + TE.items.map((x, i) => `<div class="te-row"><span class="t">${esc(exName(x.exId))}${x.cue ? `<span class="muted"> · ${esc(x.cue)}</span>` : ''}</span>${numIn(`te-s-${i}`, x.sets, { on: 'teF', attrs: `data-i="${i}" data-k="sets"`, label: 'Sets' })}<span class="muted">×</span><input id="te-r-${i}" class="in" type="text" inputmode="text" autocomplete="off" value="${esc(repTxt(x.reps, x.hi))}" data-on="teF" data-i="${i}" data-k="reps" aria-label="Reps, or a range like 6-9"><button class="icon-btn" data-a="teMenu" data-i="${i}" aria-label="Options">${ic('more')}</button></div>`).join('') : '<div class="empty" style="padding:14px 0">No exercises yet</div>'}</div>
       <div class="row mt16">${S.templates.some(x => x.id === TE.id) ? `<button class="btn danger" data-a="teDel" aria-label="Delete template">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="teSave">Save template</button></div>`
   });
 }
 I.teName = el => { TE.name = el.value; };
-I.teF = el => { const v = Math.round(num(el.value)); TE.items[+el.dataset.i][el.dataset.k] = v > 0 ? v : 1; };
+I.teF = el => {
+  const x = TE.items[+el.dataset.i];
+  if (el.dataset.k === 'reps') { // "8" or a range such as "6-9" / "6–9"
+    const m = el.value.match(/(\d+)\s*[-–—]\s*(\d+)/), lo = Math.round(num(m ? m[1] : el.value)), hi = m ? +m[2] : 0;
+    x.reps = lo > 0 ? lo : 1; if (hi > x.reps) x.hi = hi; else delete x.hi; return;
+  }
+  const v = Math.round(num(el.value)); x[el.dataset.k] = v > 0 ? v : 1;
+};
 A.teAdd = () => openExPicker(id => { TE.items.push({ exId: id, sets: 3, reps: 8 }); refreshSheet('tpl'); });
 A.teMenu = el => {
   const i = +el.dataset.i, a = TE.items, mv = d => { [a[i], a[i + d]] = [a[i + d], a[i]]; refreshSheet('tpl'); };
