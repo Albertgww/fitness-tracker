@@ -201,7 +201,7 @@ const defTargetCfg = () => ({ ref: 'avg7', fixedKg: 80, split: false, train: def
 function defaultSettings() {
   return {
     v: 1, bwUnit: 'kg', liftUnit: 'kg', splitUnits: false, foodUnit: 'g', stepKg: 2.5, stepLb: 5,
-    restDefault: 120, restSound: true, restVibrate: true, showRpe: false, keepAwake: true,
+    restDefault: 180, restSound: true, restVibrate: true, showRpe: false, keepAwake: true,
     weeklyGoal: 3, nutTol: 10, protMin: 90, nutWeekGoal: 5, manualKg: 80,
     slots: [{ id: 'breakfast', name: 'Breakfast' }, { id: 'lunch', name: 'Lunch' }, { id: 'dinner', name: 'Dinner' }, { id: 'snacks', name: 'Snacks' }],
     targetHistory: [{ from: '2000-01-01', cfg: defTargetCfg() }]
@@ -214,6 +214,8 @@ function migrate() {
   S.set.targetHistory.sort((a, b) => a.from < b.from ? -1 : 1);
   if (!Array.isArray(S.set.slots) || !S.set.slots.length) S.set.slots = d.slots;
   if (!S.meta) S.meta = {};
+  // v2.1: the default rest became 3:00; move installs still on the old 2:00 default, once
+  if (!S.meta.rest3) { if (S.set.restDefault === 120) { S.set.restDefault = 180; saveSet(); } S.meta.rest3 = 1; saveMeta(); }
 }
 
 // ---------- nutrition basics ----------

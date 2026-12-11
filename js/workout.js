@@ -46,15 +46,22 @@ function restCard() {
 // ---------- rest timer ----------
 const Timer = {
   left() { return S.timer ? (S.timer.end - Date.now()) / 1000 : 0; },
-  start(sec, label = '') { unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, done: false }; putKV('timer', S.timer); this.changed(); },
+  // setAt: the done-time of the set that started this rest, so the countdown can sit under that set
+  start(sec, label = '', setAt = null) { unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, done: false, setAt }; putKV('timer', S.timer); this.changed(); },
   add(d) {
     if (!S.timer) return;
-    if (S.timer.done) return this.start(Math.max(15, d), S.timer.label);
+    if (S.timer.done) return this.start(Math.max(15, d), S.timer.label, S.timer.setAt);
     if (this.left() + d <= 0) return this.stop();
     S.timer.end += d * 1000; S.timer.dur = Math.max(1, S.timer.dur + d); putKV('timer', S.timer); this.changed();
   },
   stop() { S.timer = null; putKV('timer', null); this.changed(); },
-  changed() { renderPill(); refreshSheet('rest'); if (UI.tab === 'workout' && !S.active) render(); },
+  changed() {
+    renderPill(); refreshSheet('rest');
+    if (UI.tab !== 'workout') return;
+    const ae = document.activeElement;
+    if (S.active && ae && ae.tagName === 'INPUT' && $('#main').contains(ae)) patchRest(); // don't rebuild the page under the keyboard
+    else render();
+  },
   tick() {
     const t = S.timer; if (!t) return;
     if (!t.done && this.left() <= 0) { t.done = true; t.doneAt = Date.now(); putKV('timer', t); alarm(); this.changed(); }
@@ -78,7 +85,8 @@ function beep() {
 function alarm() { if (S.set.restVibrate) try { navigator.vibrate?.([220, 120, 220, 120, 340]); } catch { /* ignore */ } if (S.set.restSound) beep(); }
 function renderPill() {
   const p = $('#pill'), t = S.timer;
-  if (!t) { p.innerHTML = ''; document.body.classList.remove('pill-on'); return; }
+  // during a workout the countdown lives in the set list and the header, so the floating pill is only for other screens
+  if (!t || (UI.tab === 'workout' && S.active)) { p.innerHTML = ''; document.body.classList.remove('pill-on'); return; }
   document.body.classList.add('pill-on');
   const left = Math.max(0, Timer.left());
   p.innerHTML = `<div class="restpill ${t.done ? 'done' : ''}">${frameSvg('rp-frame', t.done ? 'lime' : 'orange')}<button class="rp-main" data-a="restOpen" aria-label="Open rest timer"><span class="rp-l">${t.done ? 'Rest over' : 'Rest'}</span><span class="rp-t num" id="rp-t">${t.done ? 'Go' : fmtClock(left)}</span></button>${t.done ? '' : `<button class="rp-b" data-a="restAdd" data-v="-15" aria-label="15 seconds less">−15</button><button class="rp-b" data-a="restAdd" data-v="15" aria-label="15 seconds more">+15</button>`}<button class="rp-b" data-a="restStop" aria-label="Stop rest timer">${ic('x', 'sm')}</button></div>`;
@@ -87,8 +95,8 @@ function renderPill() {
 function tickTimerUI() {
   const t = S.timer; if (!t || t.done) return;
   const left = Math.max(0, Timer.left()), f = left / t.dur, s = fmtClock(left);
-  const a = $('#rp-t'); if (a && a.textContent !== s) a.textContent = s;
-  setFrame($('#rp-frame'), f); setFrame($('#rc-frame'), f);
+  for (const id of ['#rp-t', '#rr-t', '#sh-rest-t']) { const a = $(id); if (a && a.textContent !== s) a.textContent = s; }
+  setFrame($('#rp-frame'), f); setFrame($('#rc-frame'), f); setFrame($('#rr-frame'), f);
   const c = $('#rc-time'); if (c && c.textContent !== s) c.textContent = s;
   paintGauge($('#rs-g'), f);
   const b = $('#rs-t'); if (b && b.dataset.v !== s) { b.dataset.v = s; b.innerHTML = dotNum(s, { h: 50 }); }
@@ -118,15 +126,17 @@ A.restDef = el => { S.set.restDefault = clamp(S.set.restDefault + +el.dataset.v,
 A.restDefSet = el => { S.set.restDefault = +el.dataset.v; saveSet(); render(); };
 
 // ---------- live session ----------
+// h: short column name (aria, sheets); l: label above the stepper in the open set
 const FIELDS = {
-  wr: { cols: [{ k: 'kg', h: () => liftU() }, { k: 'reps', h: () => 'Reps' }], rpe: 1 },
-  bw: { cols: [{ k: 'kg', h: () => '+' + liftU() }, { k: 'reps', h: () => 'Reps' }], rpe: 1 },
-  time: { cols: [{ k: 'sec', h: () => 'Sec' }] },
-  dist: { cols: [{ k: 'km', h: () => 'km' }, { k: 'min', h: () => 'Min' }] }
+  wr: { cols: [{ k: 'kg', h: () => liftU(), l: () => `Weight · ${liftU()}` }, { k: 'reps', h: () => 'Reps', l: () => 'Reps' }], rpe: 1 },
+  bw: { cols: [{ k: 'kg', h: () => '+' + liftU(), l: () => `Added weight · ${liftU()}` }, { k: 'reps', h: () => 'Reps', l: () => 'Reps' }], rpe: 1 },
+  time: { cols: [{ k: 'sec', h: () => 'Sec', l: () => 'Seconds' }] },
+  dist: { cols: [{ k: 'km', h: () => 'km', l: () => 'Distance · km' }, { k: 'min', h: () => 'Min', l: () => 'Minutes' }] }
 };
 const DEC = { kg: 1, km: 1, min: 1, rpe: 1 };
 const STEP = { reps: 1, sec: 5, km: 0.1, min: 1 };
-const stepLabel = k => k === 'kg' ? `${nstr(stepLift(), 2)} ${liftU()}` : k === 'reps' ? '1 rep' : k === 'sec' ? '5 s' : k === 'km' ? '0.1 km' : '1 min';
+const stepNum = k => k === 'kg' ? nstr(stepLift(), 2) : nstr(STEP[k], 1);
+const KIND = { n: 'Working set', w: 'Warm-up', d: 'Drop set' };
 const fv = (s, k) => { const v = s?.[k]; if (v == null || v === '') return ''; return k === 'kg' ? fmtLift(v) : nstr(v, 2); };
 function fset(s, k, str) { const v = num(str); s[k] = Number.isFinite(v) && v >= 0 ? (k === 'kg' ? liftIn(v) : (k === 'reps' || k === 'sec') ? Math.round(v) : v) : null; }
 function prevTxt(s, type) {
@@ -136,6 +146,15 @@ function prevTxt(s, type) {
   const kg = s.kg > 0 ? fmtLift(s.kg) : '';
   if (type === 'bw') return kg ? `+${kg} × ${s.reps ?? '–'}` : `${s.reps ?? '–'} reps`;
   return `${kg || '0'} × ${s.reps ?? '–'}`;
+}
+// one set as words with units: "100 kg × 5", "+10 kg × 8", "8 reps", "1:20", "5.2 km · 31 min"; '' when empty
+function setTxt(s, type) {
+  const has = k => s && s[k] != null && s[k] !== '';
+  if (type === 'time') return has('sec') ? fmtClock(s.sec) : '';
+  if (type === 'dist') return has('km') ? `${nstr(s.km, 2)} km${has('min') ? ` · ${nstr(s.min, 1)} min` : ''}` : '';
+  const kg = has('kg') && s.kg > 0 ? `${fmtLift(s.kg)} ${liftU()}` : '';
+  if (type === 'bw') return has('reps') ? (kg ? `+${kg} × ${s.reps}` : `${s.reps} reps`) : kg ? `+${kg}` : '';
+  return has('reps') ? `${kg || '– ' + liftU()} × ${s.reps}` : kg;
 }
 let saveAT = null;
 function saveActive(now) { VER++; clearTimeout(saveAT); if (now) putKV('active', S.active); else saveAT = setTimeout(() => S.active && putKV('active', S.active), 300); }
@@ -159,82 +178,129 @@ A.startW = el => {
   startWorkout(t.items.filter(x => exMap().has(x.exId)).map(x => makeItem(x.exId, x.sets, x.reps)), t.name, t.id);
 };
 const actIdx = it => (it.act != null && it.act < it.sets.length) ? it.act : it.sets.findIndex(s => !s.done);
+// the exercise you are on: the one you last touched while it still has an open set, else the first with sets left
+function curIdx(w) {
+  if (w.cur != null && w.items[w.cur] && actIdx(w.items[w.cur]) >= 0) return w.cur;
+  return w.items.findIndex(it => it.sets.some(s => !s.done));
+}
+const restChip = () => { const t = S.timer; return t ? `<button class="sh-rest ${t.done ? 'done' : ''}" id="sh-rest" data-a="restJump" aria-label="Rest timer">${ic('timer', 'xs')}<span id="sh-rest-t" class="num">${t.done ? 'Go' : fmtClock(Math.max(0, Timer.left()))}</span></button>` : ''; };
 function sessionView() {
-  const w = S.active, all = sum(w.items, it => it.sets.length), done = sum(w.items, it => it.sets.filter(s => s.done).length);
+  const w = S.active, all = sum(w.items, it => it.sets.length), done = sum(w.items, it => it.sets.filter(s => s.done).length), cur = curIdx(w);
+  UI.after.push(fitRest);
   return `<div class="sess-top"><div class="grow"><input id="w-name" class="sess-name" value="${esc(w.name)}" data-on="wName" aria-label="Workout name" autocomplete="off" enterkeyhint="done">
-      <div class="sess-meta num">${w.editOf ? `Editing ${fmtD(w.date)}` : `<i class="live-dot"></i><span data-elapsed>${fmtClock((Date.now() - w.start) / 1000)}</span>`}<span class="muted"> · ${done}/${all} sets</span></div></div>
+      <div class="sess-meta num">${w.editOf ? `Editing ${fmtD(w.date)}` : `<i class="live-dot"></i><span data-elapsed>${fmtClock((Date.now() - w.start) / 1000)}</span>`}<span class="muted"> · ${done}/${all} sets</span>${restChip()}</div></div>
     <button class="btn pri" data-a="finishW">${w.editOf ? 'Save' : 'Finish'}</button>
     <div class="sess-prog" aria-hidden="true"><i style="width:${all ? (done / all * 100).toFixed(1) : 0}%"></i></div></div>
-  ${w.items.map(itemCard).join('')}
+  ${w.items.map((it, i) => itemCard(it, i, i === cur)).join('')}
   ${w.items.length ? '' : `<div class="card empty-state">Add your first exercise.</div>`}
   <button class="btn block lg" data-a="addExW">${ic('plus')}Add exercise</button>
   <label class="fld mt16"><span>Workout notes</span><textarea id="w-notes" class="in" data-on="wNotes" rows="2" placeholder="How did it feel?">${esc(w.notes || '')}</textarea></label>
   <button class="btn block ghost" data-a="discardW">${ic('trash', 'sm')}${w.editOf ? 'Discard changes' : 'Discard workout'}</button>`;
 }
-function itemCard(it, i) {
+// a set you are not on: one line, tap it to open it, tap the circle to log it as shown
+function setRow(i, j, s, lab, ex) {
+  const txt = setTxt(s, ex.type), kind = s.k === 'w' ? '<small>Warm-up</small>' : s.k === 'd' ? '<small>Drop</small>' : '';
+  return `<div class="srow2 ${s.done ? 'done' : ''}">
+    <button class="sr-main" data-a="setAct" data-it="${i}" data-s="${j}" aria-label="Set ${lab}${txt ? ', ' + txt : ''}. Tap to change">
+      <span class="sr-n k-${s.k}">${lab}</span><span class="sr-v num">${kind}${txt || '<span class="dim">Tap to fill in</span>'}</span>${s.pr ? `<span class="sr-pr">${ic('trophy', 'xs fill')}PR</span>` : ''}</button>
+    <button class="ok" data-a="setDone" data-it="${i}" data-s="${j}" aria-pressed="${!!s.done}" aria-label="${s.done ? `Undo set ${lab}` : `Log set ${lab}`}">${ic('check')}</button></div>`;
+}
+const stepper = (c, s, ps, i, j) => `<div class="stp2"><span class="stp2-l">${c.l()}<small>± ${stepNum(c.k)}</small></span>
+  <div class="stp2-r"><button class="stp2-b" data-a="step" data-k="${c.k}" data-d="-1" aria-label="Less ${c.h()}">${ic('minus')}</button>
+    <input id="f-${c.k}-${i}-${j}" class="in" type="text" inputmode="${DEC[c.k] ? 'decimal' : 'numeric'}" ${DEC[c.k] ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="done" value="${fv(s, c.k)}" placeholder="${fv(ps, c.k) || '0'}" data-on="setF" data-k="${c.k}" data-it="${i}" data-s="${j}" aria-label="${c.l()}">
+    <button class="stp2-b" data-a="step" data-k="${c.k}" data-d="1" aria-label="More ${c.h()}">${ic('plus')}</button></div></div>`;
+// the set you are on: big steppers inside the set, last time's numbers, and one clear Done button
+function activeSet(it, i, j, s, lab, title, ex, ps) {
+  const F = FIELDS[ex.type] || FIELDS.wr, rpe = S.set.showRpe && F.rpe, last = setTxt(ps, ex.type), rest = fmtClock(it.rest || S.set.restDefault);
+  return `<div class="sset ${s.done ? 'done' : ''}" data-it="${i}" data-s="${j}">
+    <div class="ss-h"><button class="ss-k" data-a="setKind" data-it="${i}" data-s="${j}" aria-label="${title}, ${KIND[s.k]}. Tap to change the set type"><span class="sr-n k-${s.k}">${lab}</span><span><b>${title}</b><small>${s.k === 'n' ? KIND.n : 'Set type'}${ic('chevD', 'xs')}</small></span></button>
+      ${last ? `<button class="ss-last" data-a="usePrev" data-it="${i}" data-s="${j}" aria-label="Last time ${last}. Tap to copy"><small>Last time</small><b class="num">${last}</b></button>` : '<span class="ss-last"><small>Last time</small><b>First time</b></span>'}</div>
+    <div class="ss-f ${F.cols.length === 1 ? 'one' : ''}">${F.cols.map(c => stepper(c, s, ps, i, j)).join('')}</div>
+    ${rpe ? `<label class="ss-rpe"><span>RPE <small>how hard, 1–10</small></span><input id="f-rpe-${i}-${j}" class="in" type="text" inputmode="decimal" autocomplete="off" value="${s.rpe ?? ''}" placeholder="–" data-on="setF" data-k="rpe" data-it="${i}" data-s="${j}" aria-label="RPE"></label>` : ''}
+    <button class="btn block ss-go ${s.done ? '' : 'go'}" data-a="setDone" data-it="${i}" data-s="${j}" aria-pressed="${!!s.done}">${s.done ? `${ic('check', 'sm')}Logged · tap to undo` : `${ic('check')}Done${S.active.editOf ? '' : `<small>then ${rest} rest</small>`}`}</button>
+  </div>`;
+}
+// the rest countdown sits right under the set that started it
+function restRow() {
+  const t = S.timer; if (!t) return '';
+  return t.done ? `<div class="rrow done" id="rrow">${frameSvg('rr-frame', 'lime', 14)}<span class="rr-i">${ic('check', 'sm')}</span><span class="rr-l grow"><small>Rest over</small><b>Next set</b></span><button class="rr-b" data-a="restStop" aria-label="Hide">${ic('x', 'sm')}</button></div>`
+    : `<div class="rrow" id="rrow" role="timer" aria-label="Rest countdown">${frameSvg('rr-frame', 'orange', 14)}<span class="rr-i">${ic('timer', 'sm')}</span><span class="rr-l grow"><small>Rest</small><b id="rr-t" class="num">${fmtClock(Math.max(0, Timer.left()))}</b></span><button class="rr-b" data-a="restAdd" data-v="-15" aria-label="15 seconds less">−15s</button><button class="rr-b" data-a="restAdd" data-v="15" aria-label="15 seconds more">+15s</button><button class="rr-b" data-a="restStop">Skip</button></div>`;
+}
+function fitRest() { const t = S.timer; if (t) fitFrame($('#rr-frame'), t.done ? 1 : Math.max(0, Timer.left()) / t.dur); }
+function patchRest() { // timer changed while you type: update the rest parts in place instead of rebuilding the page
+  const r = $('#rrow'), h = $('#sh-rest'), m = $('.sess-meta');
+  if (r) { if (S.timer) r.outerHTML = restRow(); else r.remove(); }
+  if (h) { if (S.timer) h.outerHTML = restChip(); else h.remove(); } else if (S.timer && m) m.insertAdjacentHTML('beforeend', restChip());
+  fitRest();
+}
+function itemCard(it, i, isCur) {
   const ex = exMap().get(it.exId) || { name: it.name, type: 'wr', muscle: '' };
-  const F = FIELDS[ex.type] || FIELDS.wr, rpe = S.set.showRpe && F.rpe, cls = F.cols.length === 1 ? 'c1' : rpe ? 'c2r' : '';
-  const prev = prevSets(it.exId), hint = progHint(it, ex), act = actIdx(it), c = muscleClr(ex.muscle), hist = exMap().has(it.exId) ? exSeries(it.exId, defM(ex)).slice(-8) : [];
+  const prev = prevSets(it.exId), hint = progHint(it, ex), act = isCur ? actIdx(it) : -1, c = muscleClr(ex.muscle), hist = exMap().has(it.exId) ? exSeries(it.exId, defM(ex)).slice(-8) : [];
+  const nN = it.sets.filter(s => s.k === 'n').length, allDone = it.sets.length > 0 && it.sets.every(s => s.done);
   let rows = '', wn = 0;
   it.sets.forEach((s, j) => {
-    const lab = s.k === 'w' ? 'W' : s.k === 'd' ? 'D' : String(++wn), ps = prev[j];
-    rows += `<div class="srow ${cls} ${s.done ? 'done' : ''} ${s.pr ? 'pr' : ''}" data-it="${i}" data-s="${j}">
-      <button class="badge k-${s.k}" data-a="setKind" data-it="${i}" data-s="${j}" aria-label="Set ${lab}: tap to change type">${lab}</button>
-      <button class="prev num" data-a="usePrev" data-it="${i}" data-s="${j}" ${ps ? '' : 'disabled'} aria-label="Use previous">${prevTxt(ps, ex.type)}</button>
-      ${F.cols.map(c => `<input id="f-${c.k}-${i}-${j}" class="in" type="text" inputmode="${DEC[c.k] ? 'decimal' : 'numeric'}" ${DEC[c.k] ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="done" value="${fv(s, c.k)}" placeholder="${fv(ps, c.k)}" data-on="setF" data-k="${c.k}" data-it="${i}" data-s="${j}" aria-label="${c.h()} set ${lab}">`).join('')}
-      ${rpe ? `<input id="f-rpe-${i}-${j}" class="in" type="text" inputmode="decimal" autocomplete="off" value="${s.rpe ?? ''}" placeholder="–" data-on="setF" data-k="rpe" data-it="${i}" data-s="${j}" aria-label="RPE set ${lab}">` : ''}
-      <button class="ok" data-a="setDone" data-it="${i}" data-s="${j}" aria-pressed="${!!s.done}" aria-label="${s.done ? 'Undo set' : 'Set done'}">${ic('check')}</button></div>`;
-    if (j === act) rows += `<div class="steps" data-it="${i}" data-s="${j}">${F.cols.map(c => `<div class="stp"><button data-a="step" data-k="${c.k}" data-d="-1" aria-label="Less ${c.h()}">${ic('minus', 'sm')}</button><span>${stepLabel(c.k)}</span><button data-a="step" data-k="${c.k}" data-d="1" aria-label="More ${c.h()}">${ic('plus', 'sm')}</button></div>`).join('')}</div>`;
+    const lab = s.k === 'w' ? 'W' : s.k === 'd' ? 'D' : String(++wn), title = s.k === 'w' ? 'Warm-up' : s.k === 'd' ? 'Drop set' : `Set ${wn} of ${nN}`;
+    rows += j === act ? activeSet(it, i, j, s, lab, title, ex, prev[j]) : setRow(i, j, s, lab, ex);
+    if (s.done && S.timer?.setAt && s.at === S.timer.setAt) rows += restRow();
   });
-  return `<section class="card ex" id="it-${i}" style="--c:${c}">
-    <div class="ex-h"><button class="ex-n" data-a="exDetail" data-id="${it.exId}"><span class="ex-m">${mdot(c)}${esc(ex.muscle || 'Exercise')}${it.tSets ? ` · ${it.tSets} × ${it.tReps}` : ''}</span><span class="t">${esc(ex.name)}</span></button>
-      ${hist.length > 1 ? `<span class="ex-sp" aria-hidden="true">${spark(hist, { color: c, w: 64, h: 28, dots: false, pad: 4 })}</span>` : ''}
-      <button class="chip sm" data-a="itRest" data-it="${i}" aria-label="Rest time ${fmtClock(it.rest)}">${ic('timer', 'xs')}${fmtClock(it.rest)}</button>
+  return `<section class="card ex ${isCur ? 'cur' : ''} ${allDone ? 'fin' : ''}" id="it-${i}" style="--c:${c}">
+    <div class="ex-h"><button class="ex-n" data-a="exDetail" data-id="${it.exId}"><span class="ex-m">${mdot(c)}${esc(ex.muscle || 'Exercise')}${it.tSets ? ` · goal ${it.tSets}${it.tReps ? ` × ${it.tReps}` : ' sets'}` : ''}</span><span class="t">${esc(ex.name)}</span></button>
+      ${allDone ? `<span class="ex-done">${ic('check', 'xs')}Done</span>` : hist.length > 1 ? `<span class="ex-sp" aria-hidden="true">${spark(hist, { color: c, w: 64, h: 28, dots: false, pad: 4 })}</span>` : ''}
+      <button class="chip sm" data-a="itRest" data-it="${i}" aria-label="Rest between sets ${fmtClock(it.rest)}. Tap to change">${ic('timer', 'xs')}${fmtClock(it.rest)}</button>
       <button class="icon-btn" data-a="itMenu" data-it="${i}" aria-label="${esc(ex.name)} options">${ic('more')}</button></div>
-    ${hint ? `<div class="hint">${ic('up', 'xs')}<span class="grow">All target reps hit last time. Try <b>${fmtLift(hint.kg)} ${liftU()}</b></span><button class="chip sm on" data-a="applyHint" data-it="${i}">Apply</button></div>` : ''}
-    <div class="srow hd ${cls}"><span>Set</span><span>Previous</span>${F.cols.map(c => `<span>${c.h()}</span>`).join('')}${rpe ? '<span>RPE</span>' : ''}<span></span></div>
-    ${rows}
+    ${hint && !allDone ? `<div class="hint">${ic('up', 'xs')}<span class="grow">You hit every rep last time. Try <b>${fmtLift(hint.kg)} ${liftU()}</b></span><button class="chip sm on" data-a="applyHint" data-it="${i}">Use</button></div>` : ''}
+    <div class="sets">${rows}</div>
     <div class="ex-f"><button class="link" data-a="addSet" data-it="${i}">${ic('plus', 'xs')}Add set</button>${it.sets.length ? `<button class="link" data-a="delSet" data-it="${i}">${ic('minus', 'xs')}Remove set</button>` : ''}${!it.notes && !it.showNote ? `<button class="link" data-a="itNote" data-it="${i}">${ic('note', 'xs')}Note</button>` : ''}</div>
     ${it.notes || it.showNote ? `<textarea id="nt-${i}" class="in sm" rows="2" data-on="itNotes" data-it="${i}" placeholder="Note for ${esc(ex.name)}">${esc(it.notes || '')}</textarea>` : ''}
   </section>`;
 }
 const itemAt = el => S.active?.items[+el.dataset.it];
-// moving focus to another set row moves the +/- steppers under it (no re-render, keyboard stays open)
-document.addEventListener('focusin', e => {
-  const row = e.target.closest?.('.srow'); if (!row || row.classList.contains('hd') || !S.active) return;
-  const i = +row.dataset.it, j = +row.dataset.s, it = S.active.items[i]; if (!it || it.act === j) return;
-  it.act = j; const st = $(`#it-${i} .steps`); if (st) { st.dataset.s = j; row.after(st); }
-});
+const showOpenSet = () => { const a = $('.sset'); if (!a) return; const r = a.getBoundingClientRect(); if (r.top < 110 || r.bottom > innerHeight - 80) a.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
 I.wName = el => { S.active.name = el.value; saveActive(); };
 I.wNotes = el => { S.active.notes = el.value; saveActive(); };
 I.itNotes = el => { const it = itemAt(el); if (it) { it.notes = el.value; saveActive(); } };
 I.setF = el => { const it = itemAt(el), s = it?.sets[+el.dataset.s]; if (!s) return; fset(s, el.dataset.k, el.value); saveActive(); };
+A.setAct = el => { const w = S.active, i = +el.dataset.it, it = w?.items[i]; if (!it) return; it.act = +el.dataset.s; w.cur = i; saveActive(); render(); showOpenSet(); };
+A.restJump = () => { const r = $('#rrow'); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); else openRest(); };
 A.setDone = el => {
-  const i = +el.dataset.it, j = +el.dataset.s, it = S.active?.items[i], s = it?.sets[j]; if (!s) return;
-  const ex = exMap().get(it.exId) || { type: 'wr', name: it.name };
+  const i = +el.dataset.it, j = +el.dataset.s, w = S.active, it = w?.items[i], s = it?.sets[j]; if (!s) return;
+  const ex = exMap().get(it.exId) || { type: 'wr', name: it.name }, cols = (FIELDS[ex.type] || FIELDS.wr).cols;
   if (!s.done) {
     const ps = prevSets(it.exId)[j];
-    for (const c of (FIELDS[ex.type] || FIELDS.wr).cols) if (s[c.k] == null && ps && ps[c.k] != null) s[c.k] = ps[c.k];
+    for (const c of cols) if (s[c.k] == null && ps && ps[c.k] != null) s[c.k] = ps[c.k];
     const need = ex.type === 'time' ? 'sec' : ex.type === 'dist' ? 'km' : 'reps';
-    if (!(s[need] > 0)) { shake(el.closest('.srow')); toast(`Enter ${need === 'reps' ? 'reps' : need === 'sec' ? 'seconds' : 'distance'} first`); $(`#f-${need}-${i}-${j}`)?.focus(); return; }
+    if (!(s[need] > 0)) { // open this set so the missing number can be filled in
+      it.act = j; w.cur = i; saveActive(); render(); showOpenSet(); shake($('.sset'));
+      toast(`Enter ${need === 'reps' ? 'reps' : need === 'sec' ? 'seconds' : 'distance'} first`); return;
+    }
     s.done = true; s.at = Date.now();
-    s.pr = livePR(it, s, S.active.start);
+    s.pr = livePR(it, s, w.start);
     if (s.pr) toast(`New PR · ${esc(ex.name)} · ${prevTxt(s, ex.type)}`, { icon: 'trophy', ms: 3500 });
-    if (!S.active.editOf) Timer.start(it.rest || S.set.restDefault, ex.name);
-    // later sets of the same kind with no history start from what you just did
-    for (const x of it.sets.slice(j + 1)) if (!x.done && x.k === s.k) for (const c of (FIELDS[ex.type] || FIELDS.wr).cols) if (c.k !== 'rpe' && x[c.k] == null && s[c.k] != null) x[c.k] = s[c.k];
+    // later sets of the same kind with no numbers yet start from what you just did
+    for (const x of it.sets.slice(j + 1)) if (!x.done && x.k === s.k) for (const c of cols) if (x[c.k] == null && s[c.k] != null) x[c.k] = s[c.k];
     const nx = it.sets.findIndex((x, k) => k > j && !x.done);
     it.act = nx >= 0 ? nx : it.sets.findIndex(x => !x.done);
-  } else { s.done = false; s.pr = null; it.act = j; }
-  saveActive(true); render();
+    w.cur = it.act >= 0 ? i : null;
+    saveActive(true);
+    if (!w.editOf) Timer.start(it.rest || S.set.restDefault, ex.name, s.at);
+  } else {
+    s.done = false; s.pr = null; it.act = j; w.cur = i; saveActive(true);
+    if (S.timer?.setAt && S.timer.setAt === s.at) Timer.stop();
+  }
+  render(); // always: Safari keeps focus in a field after a button tap, so the timer alone may only patch the rest row
+  showOpenSet();
 };
-A.setKind = el => { const it = itemAt(el), s = it?.sets[+el.dataset.s]; if (!s) return; s.k = { n: 'w', w: 'd', d: 'n' }[s.k] || 'n'; saveActive(); render(); toast(s.k === 'w' ? 'Warm-up set' : s.k === 'd' ? 'Drop set' : 'Working set', { ms: 1200 }); };
-A.usePrev = el => { const it = itemAt(el), j = +el.dataset.s, s = it?.sets[j], ps = prevSets(it.exId)[j]; if (!s || !ps) return; for (const k of ['kg', 'reps', 'sec', 'km', 'min']) s[k] = ps[k] ?? null; saveActive(); render(); };
+A.setKind = el => {
+  const it = itemAt(el), s = it?.sets[+el.dataset.s]; if (!s) return;
+  const pick = k => { s.k = k; saveActive(); render(); };
+  menu('Set type', [{ icon: 'dumbbell', label: 'Working set', fn: () => pick('n') }, { icon: 'flame', label: 'Warm-up (left out of PRs and volume)', fn: () => pick('w') }, { icon: 'down', label: 'Drop set', fn: () => pick('d') }]);
+};
+A.usePrev = el => { const it = itemAt(el), j = +el.dataset.s, s = it?.sets[j], ps = prevSets(it.exId)[j]; if (!s || !ps) return; for (const k of ['kg', 'reps', 'sec', 'km', 'min']) s[k] = ps[k] ?? null; saveActive(); render(); toast('Copied last time', { ms: 1200 }); };
 A.addSet = el => {
-  const it = itemAt(el); if (!it) return;
+  const w = S.active, it = itemAt(el); if (!it) return;
   const last = it.sets[it.sets.length - 1];
-  it.sets.push(last ? { ...last, k: last.k === 'w' ? 'n' : last.k, done: false, pr: null, rpe: null } : { k: 'n', kg: null, reps: it.tReps || null, rpe: null, sec: null, km: null, min: null, done: false, pr: null });
-  it.act = it.sets.length - 1; saveActive(); render();
+  it.sets.push(last ? { ...last, k: last.k === 'w' ? 'n' : last.k, done: false, pr: null, rpe: null, at: null } : { k: 'n', kg: null, reps: it.tReps || null, rpe: null, sec: null, km: null, min: null, done: false, pr: null });
+  it.act = it.sets.length - 1; w.cur = w.items.indexOf(it); saveActive(); render(); showOpenSet();
 };
 A.delSet = el => {
   const it = itemAt(el); if (!it || !it.sets.length) return;
@@ -243,10 +309,10 @@ A.delSet = el => {
   undoable('Set removed', () => { it.sets.splice(j, 1); it.act = null; saveActive(true); }, () => { if (S.active === w) { it.sets.splice(j, 0, bak); saveActive(true); } });
 };
 A.step = el => {
-  const st = el.closest('.steps'), i = +st.dataset.it, j = +st.dataset.s, it = S.active?.items[i], s = it?.sets[j]; if (!s) return;
+  const st = el.closest('.sset'), i = +st.dataset.it, j = +st.dataset.s, it = S.active?.items[i], s = it?.sets[j]; if (!s) return;
   const k = el.dataset.k, d = +el.dataset.d;
   if (k === 'kg') { const ps = prevSets(it.exId)[j], cur = s.kg != null ? liftOut(s.kg) : (ps?.kg != null ? liftOut(ps.kg) : 0); s.kg = liftIn(Math.max(0, rnd(cur + d * stepLift(), 3))); }
-  else s[k] = Math.max(0, rnd((s[k] || 0) + d * STEP[k], 2));
+  else { const ps = prevSets(it.exId)[j], cur = s[k] != null ? s[k] : (ps?.[k] ?? 0); s[k] = Math.max(0, rnd(cur + d * STEP[k], 2)); }
   const inp = $(`#f-${k}-${i}-${j}`); if (inp) inp.value = fv(s, k);
   saveActive();
 };

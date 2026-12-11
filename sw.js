@@ -1,5 +1,5 @@
 /* Fitness tracker · offline cache. Bump VERSION when any file changes. */
-const VERSION = 'ft-v2';
+const VERSION = 'ft-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/core.js', 'js/calc.js', 'js/ui.js', 'js/viz.js', 'js/charts.js', 'js/today.js', 'js/food.js', 'js/workout.js', 'js/progress.js', 'js/settings.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
