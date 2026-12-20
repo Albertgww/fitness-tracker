@@ -109,7 +109,7 @@ A.menuPick = el => { const s = sheetOf(el), it = s.items[+el.dataset.i]; closeSh
 const seg = (act, opts, val, cls = '') => `<div class="seg ${cls}" role="tablist">${opts.map(([v, l]) => `<button role="tab" aria-selected="${v === val}" class="${v === val ? 'on' : ''}" data-a="${act}" data-v="${esc(v)}">${l}</button>`).join('')}</div>`;
 const sw = (id, on, ch, extra = '') => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} data-ch="${ch}" ${extra}><i></i></label>`;
 const numIn = (id, val, o = {}) => `<input id="${id}" class="in ${o.cls || ''}" type="text" inputmode="${o.dec ? 'decimal' : 'numeric'}" ${o.dec ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="${o.enter ? 'done' : 'next'}" value="${esc(val ?? '')}" placeholder="${esc(o.ph ?? '')}" ${o.on ? `data-on="${o.on}"` : ''} ${o.enter ? `data-enter="${o.enter}"` : ''} ${o.attrs || ''} aria-label="${esc(o.label || '')}">`;
-const unitIn = (id, val, unit, o = {}) => `<div class="unit-in">${numIn(id, val, o)}<span class="u">${unit}</span></div>`;
+const unitIn = (id, val, unit, o = {}) => `<div class="unit-in" style="--uw:${String(unit).length}">${numIn(id, val, o)}<span class="u">${unit}</span></div>`;
 const slotName = id => S.set.slots.find(s => s.id === id)?.name || 'Other';
 function guessSlot() {
   const h = new Date().getHours() + new Date().getMinutes() / 60, ids = S.set.slots.map(s => s.id);

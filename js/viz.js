@@ -32,19 +32,20 @@ let GID = 0;
 function gauge(pct, o = {}) {
   const sz = o.size || 220, n = o.n || 60, c = sz / 2, len = o.len || Math.round(sz * 0.09), w = o.w || Math.max(1.6, sz * 0.009);
   const sweep = o.sweep || 360, start = o.start ?? (sweep === 360 ? -90 : 90 + (360 - sweep) / 2), cols = o.colors || [CLR.kcalA, CLR.kcal];
-  const r1 = c - w, r0 = r1 - len; let ln = '';
+  const r1 = c - w, r0 = r1 - len; let ln = '', base = '';
   for (let i = 0; i < n; i++) {
     const a = (start + (sweep === 360 ? i / n : i / (n - 1)) * sweep) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), major = o.major && i % o.major === 0;
     const rr0 = major ? r0 - len * 0.35 : r0;
-    ln += `<line x1="${(c + rr0 * cs).toFixed(1)}" y1="${(c + rr0 * sn).toFixed(1)}" x2="${(c + r1 * cs).toFixed(1)}" y2="${(c + r1 * sn).toFixed(1)}" stroke="${tickClr(i, n, pct, cols)}"/>`;
+    const xy = `x1="${(c + rr0 * cs).toFixed(1)}" y1="${(c + rr0 * sn).toFixed(1)}" x2="${(c + r1 * cs).toFixed(1)}" y2="${(c + r1 * sn).toFixed(1)}"`, k = tickClr(i, n, pct, cols);
+    if (o.neon) { base += `<line ${xy} stroke="${CLR.off}"/>`; ln += `<line ${xy} stroke="${k === CLR.off ? 'none' : k}"/>`; } else ln += `<line ${xy} stroke="${k}"/>`;
   }
   const fid = o.neon ? 'gn' + (++GID) : '', sd = sz / 100;
   const neon = fid ? `<defs><filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceGraphic" stdDeviation="${(sd * 1.1).toFixed(2)}" result="a"/><feGaussianBlur in="SourceGraphic" stdDeviation="${(sd * 3.6).toFixed(2)}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="a"/><feMergeNode in="a"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>` : '';
-  return `<div class="gauge${fid ? ' neon' : ''}" style="width:${sz}px;height:${sz}px;--gc:${(o.glow || cols[cols.length - 1])}66"><svg ${o.id ? `id="${o.id}"` : ''} width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true" stroke-width="${w.toFixed(1)}" stroke-linecap="butt" data-c="${cols.join(',')}">${neon}${fid ? `<g filter="url(#${fid})">${ln}</g>` : ln}</svg><div class="gauge-in">${o.inner || ''}</div></div>`;
+  return `<div class="gauge${fid ? ' neon' : ''}" style="width:${sz}px;height:${sz}px;--gc:${(o.glow || cols[cols.length - 1])}66"><svg ${o.id ? `id="${o.id}"` : ''} width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true" stroke-width="${w.toFixed(1)}" stroke-linecap="butt" data-c="${cols.join(',')}">${neon}${fid ? `<g>${base}</g><g class="lit" filter="url(#${fid})">${ln}</g>` : ln}</svg><div class="gauge-in">${o.inner || ''}</div></div>`;
 }
 function paintGauge(svg, pct) {
-  if (!svg) return; const cols = svg.dataset.c.split(','), ls = svg.querySelectorAll('line'), n = ls.length;
-  ls.forEach((l, i) => { const v = tickClr(i, n, pct, cols); if (l.getAttribute('stroke') !== v) l.setAttribute('stroke', v); });
+  if (!svg) return; const cols = svg.dataset.c.split(','), lit = svg.querySelector('g.lit'), ls = (lit || svg).querySelectorAll('line'), n = ls.length;
+  ls.forEach((l, i) => { let v = tickClr(i, n, pct, cols); if (lit && v === CLR.off) v = 'none'; if (l.getAttribute('stroke') !== v) l.setAttribute('stroke', v); });
 }
 
 // ---------- flat progress bar with a white marker at the value; past the target turns red after a white mark ----------

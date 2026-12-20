@@ -24,6 +24,8 @@ VIEWS.settings = () => {
   </section>
   <div class="sec-h"><span class="h2">Daily targets</span></div>
   ${targetsCard()}
+  <div class="sec-h"><span class="h2">Goal</span></div>
+  <div class="list"><button class="li" data-a="goalOpen">${ic('target')}<span class="t">${esc(goalShort())}<span class="d">${S.set.goal ? 'The weekly check-in suggests calories for it' : 'Lose, keep or gain, at your pace. The weekly check-in suggests the calories'}</span></span>${ic('chevR', 'sm dim')}</button></div>
   <details class="card more"><summary>More options</summary>
     <div class="li-in"><span class="grow">RPE per set<span class="d">How hard a set felt, 1–10</span></span>${sw('sw-rpe', S.set.showRpe, 'setBool', 'data-k="showRpe"')}</div>
     <div class="li-in"><span class="grow">Rest timer sound</span>${sw('sw-snd', S.set.restSound, 'setBool', 'data-k="restSound"')}</div>

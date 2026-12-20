@@ -12,9 +12,10 @@ function macDay() {
   </header>
   ${weekStrip(d)}
   ${sumCard(d, t, tot)}
+  ${checkInCard(d)}
   <div class="sec-h"><span class="h2">Meals</span><button class="link muted sm" data-a="slotNew">${ic('plus', 'xs')}Add meal</button></div>
   ${mealsHtml(d)}
-  <div class="sec-h"><span class="h2">Weight</span>${avg7(d) ? `<span class="muted sm num">7-day avg ${fmtBw(avg7(d))} ${bwU()}</span>` : ''}</div>
+  <div class="sec-h"><span class="h2">Weight</span>${weightSub(d)}</div>
   ${weightCard(d)}`;
 }
 
@@ -84,13 +85,20 @@ function openMeal(slot) {
 }
 A.mealOpen = el => openMeal(el.dataset.v);
 const wRow = w => `<button class="wrow" data-a="openW" data-id="${w.id}"><span class="wd"><small>${DOW[dow(w.date)].toUpperCase()}</small><b>${+w.date.slice(8)}</b></span><span class="grow"><span class="t">${esc(w.name)}</span><span class="s">${wStats(w)}</span></span>${prCount(w) ? `<span class="prb" title="Exercises with a PR">${ic('trophy', 'xs')}${prCount(w)}</span>` : ''}${ic('chevR', 'sm dim')}</button>`;
+// how fast the weight moves (from the last 4 weeks of weigh-ins) and the 7-day average
+function weightSub(d) {
+  const r = weightRate(d), a = avg7(d);
+  if (!r && !a) return '';
+  const p = goalPlan(d), toward = r && p?.pace && Math.abs(r.kgWk) >= 0.05 && Math.sign(r.kgWk) === Math.sign(p.pace); // green when heading for the goal
+  return `<span class="muted sm num">${r ? `<b class="${toward ? 'go' : ''}">${fmtPace(r.kgWk, true)}</b> · ` : ''}${a ? `avg ${fmtBw(a)} ${bwU()}` : ''}</span>`;
+}
 // weigh-in for the day shown: − and + step 0.1 and save at once, or type a value
 function weightCard(d) {
   const w = S.weights.find(x => x.date === d), last = lastWeight(d), u = bwU();
-  return `<section class="card wt" id="bw-card"><div class="wt-l grow"><span class="t">${w ? (d === today() ? 'Today' : 'Logged') : last ? `Last ${fmtDs(last.date)}` : 'No weigh-in'}</span><small>${w ? 'saved' : last ? 'tap − or + to log' : 'type it'}</small></div>
+  return `<section class="card wt-c" id="bw-card"><div class="wt"><div class="wt-l grow"><span class="t">${w ? (d === today() ? 'Today' : 'Logged') : last ? `Last ${fmtDs(last.date)}` : 'No weigh-in'}</span><small>${w ? 'saved' : last ? 'tap − or + to log' : 'type it'}</small></div>
     <button class="circ" data-a="bwStep" data-v="-1" aria-label="0.1 ${u} less">${ic('minus', 'sm')}</button>
     <div class="wt-v">${numIn('bw-in', w ? fmtBw(w.kg) : '', { dec: 1, enter: 'saveBw', ph: last ? fmtBw(last.kg) : (u === 'kg' ? '80.0' : '176.0'), label: `Bodyweight in ${u}`, attrs: 'data-ch="bwCh"' })}<span class="u">${u}</span></div>
-    <button class="circ" data-a="bwStep" data-v="1" aria-label="0.1 ${u} more">${ic('plus', 'sm')}</button></section>`;
+    <button class="circ" data-a="bwStep" data-v="1" aria-label="0.1 ${u} more">${ic('plus', 'sm')}</button></div>${goalStrip(d)}</section>`;
 }
 
 // ---------- actions ----------

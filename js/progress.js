@@ -48,7 +48,7 @@ A.calNav = el => {
 // ============ Macros tab: trends ============
 function macTrends() {
   const from = rangeStart(UI.prog.range);
-  return `<header class="top dh"><button class="circ" data-a="macView" data-v="day" aria-label="Back to the day">${ic('chevL')}</button><h1 class="h1 grow">Trends</h1></header>${rangeSeg()}${nutHtml(from)}${bodyHtml(from)}`;
+  return `<header class="top dh"><button class="circ" data-a="macView" data-v="day" aria-label="Back to the day">${ic('chevL')}</button><h1 class="h1 grow">Trends</h1></header>${rangeSeg()}${nutHtml(from)}${maintHtml(from)}${bodyHtml(from)}`;
 }
 function nutHtml(from) {
   const t = today(), x0 = dnum(from), x1 = dnum(t), days = x1 - x0 + 1, weekly = days > 100;
@@ -101,9 +101,10 @@ function bodyHtml(from) {
     tip: x => { const o = byX.get(x); return `${DOW[dow(o.p.d)]} ${fmtD(o.p.d)}${tipRow('Weigh-in', `${o.p.y.toFixed(1)} ${u}`, '#6f6f76')}${tipRow('7-day avg', `${o.a.y.toFixed(1)} ${u}`, CLR.body)}`; }
   });
   const list = all.slice().reverse(), shown = UI.prog.bwAll ? list : list.slice(0, 5);
-  return `<div class="sec-h"><span class="h2">Weight</span>${last ? `<span class="muted sm num">${fmtBw(last.kg)} ${u}${a7 ? ` · avg ${fmtBw(a7)}` : ''}</span>` : ''}</div>
+  return `<div class="sec-h"><span class="h2">Weight</span>${weightSub(t)}</div>
     <section class="card"><div class="card-h"><span class="legend"><span><i class="dt" style="background:#6f6f76"></i>Weigh-in</span><span><i class="ln" style="background:${CLR.body}"></i>7-day avg</span></span>${ch != null ? `<span class="dpill flat">${ic(ch > 0.05 ? 'up' : ch < -0.05 ? 'down' : 'minus', 'xs')}${Math.abs(ch).toFixed(1)} ${u}</span>` : ''}</div>
       <div class="chart sm" id="ch-bw"></div></section>
+    ${goalCard()}
     ${list.length ? `<section class="card pad0">${shown.map(w => `<div class="swipe" data-swipe="wt" data-id="${w.date}"><div class="swipe-del">${ic('trash', 'sm')}Delete</div><div class="swipe-fg ent wl" data-a="editBw" data-id="${w.date}" role="button" tabindex="0"><div class="grow"><div class="t">${DOW[dow(w.date)]} ${fmtD(w.date)}</div></div><div class="k num">${fmtBw(w.kg)} <small>${u}</small></div></div></div>`).join('')}</section>
       ${list.length > 5 ? `<button class="btn block ghost" data-a="bwAll">${UI.prog.bwAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}` : ''}`;
 }

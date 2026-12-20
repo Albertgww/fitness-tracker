@@ -39,6 +39,66 @@ function refText(ref) {
   return `Based on your 7-day average, ${w}`;
 }
 
+// ---------- weight trend, maintenance calories and the goal ----------
+// A kg of bodyweight lost or gained is mostly fat, with some water and muscle: about 7700 kcal.
+const KCAL_PER_KG = 7700;
+// the straight line through the weigh-ins between two dates: kg a day, and where the line is on the last date.
+// Needs 5 weigh-ins over at least 10 days, the last one at most 10 days before the end.
+function wLine(from, to) {
+  const a = weightsAsc().slice(weightsUpTo(addDays(from, -1)), weightsUpTo(to)); if (a.length < 5) return null;
+  const xs = a.map(w => dnum(w.date)), n = a.length; if (xs[n - 1] - xs[0] < 10 || dnum(to) - xs[n - 1] > 10) return null;
+  const mx = sum(xs) / n, my = sum(a, w => w.kg) / n; let sxy = 0, sxx = 0;
+  for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (a[i].kg - my); sxx += (xs[i] - mx) ** 2; }
+  const k = sxy / sxx; return { perDay: k, at: my + k * (dnum(to) - mx), n };
+}
+// how fast the weight moves: the line through the last 4 weeks of weigh-ins, in kg a week
+const weightRate = memoKey(d => { const l = wLine(addDays(d, -27), d); return l && { kgWk: l.perDay * 7, trendKg: l.at, n: l.n }; });
+// What you burn in a day, from what you ate and how your weight moved in the 4 weeks up to `end` (yesterday,
+// as today is not over). Days with no food logged, or far under their target (likely not all logged), are left out.
+const maintenance = memoKey(end => {
+  const f = firstDate(), span = f ? Math.min(28, dnum(end) - dnum(f) + 1) : 0, from = addDays(end, -(Math.max(span, 1) - 1));
+  let kc = 0, days = 0;
+  for (let d = from; d <= end && span > 0; d = addDays(d, 1)) {
+    const es = entriesOn(d); if (!es.length) continue;
+    const k = totals(es).kcal, t = dayTargets(d).kcal;
+    if (t > 0 && k < t * 0.35) continue;
+    kc += k; days++;
+  }
+  const l = span >= 14 ? wLine(from, end) : null, weighIns = span > 0 ? weightsUpTo(end) - weightsUpTo(addDays(from, -1)) : 0;
+  if (days < 10 || !l) return { need: true, days, weighIns, span };
+  const intake = kc / days, kcal = intake - l.perDay * KCAL_PER_KG;
+  return { kcal, intake, kgWk: l.perDay * 7, days, weighIns: l.n, span, from, end, sure: days >= 21 && l.n >= 12, odd: kcal < 1200 || kcal > 5500 };
+});
+// the goal: a pace in kg a week (minus to lose, 0 to keep the weight), and maybe a goal weight to stop at
+function goalPlan(d = today()) {
+  const g = S.set.goal; if (!g) return null;
+  const r = weightRate(d), now = r?.trendKg ?? avg7(d) ?? lastWeight(d)?.kg ?? null;
+  const reached = !!(g.kg && now != null && g.rate && (g.rate < 0 ? now <= g.kg + 0.1 : now >= g.kg - 0.1));
+  const left = g.kg && now != null && !reached ? g.kg - now : null;
+  // when: at the pace you are going if it heads to the goal, else at the planned pace
+  let eta = null;
+  if (left && Math.abs(left) >= 0.1) {
+    const act = r && Math.sign(r.kgWk) === Math.sign(left) && Math.abs(r.kgWk) >= 0.05 ? r.kgWk : null, v = act ?? (Math.sign(g.rate) === Math.sign(left) ? g.rate : null);
+    if (v) { const wk = left / v; eta = { weeks: wk, date: addDays(d, Math.round(wk * 7)), actual: act != null, v }; }
+  }
+  const done = g.kg && g.startKg && now != null && g.startKg !== g.kg ? clamp((g.startKg - now) / (g.startKg - g.kg), 0, 1) : null;
+  return { g, r, now, left, reached, pace: reached ? 0 : g.rate || 0, eta, done };
+}
+// today's targets as an average day: training and rest days mixed as they fell in the last 7 days
+function curAvgTarget(d = today()) {
+  const s = computeSnap(d); if (!s.split) return s.train.kcal;
+  let tr = 0; for (let i = 0; i < 7; i++) if (isTrainDay(addDays(d, -i))) tr++;
+  return (tr * s.train.kcal + (7 - tr) * s.rest.kcal) / 7;
+}
+// the calories that move you at the goal's pace, from your own maintenance
+function suggestKcal(d = today()) {
+  const m = maintenance(addDays(d, -1)), p = goalPlan(d);
+  if (m.need || m.odd || !p) return { m, p };
+  let kcal = Math.round((m.kcal + p.pace * KCAL_PER_KG / 7) / 10) * 10, floor = false;
+  if (kcal < 1200) { kcal = 1200; floor = true; }
+  return { m, p, kcal, floor, now: Math.round(curAvgTarget(d)) };
+}
+
 // ---------- macro targets ----------
 function calcTargets(b, kg) {
   const warn = [], g = {}, ms = ['p', 'fat', 'c'];
