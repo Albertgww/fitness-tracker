@@ -9,6 +9,23 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   try { f(el, e); } catch (err) { console.error(err); toast('Something went wrong'); }
 });
+// iOS: a tap while the page is still scrolling or bouncing back only stops the scroll, and no click follows.
+// The tab bar and the rest pill act on the touch itself, so they always answer the first tap.
+function fastTap(box) {
+  let t0 = null;
+  const at = t => document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-a]');
+  box.addEventListener('touchstart', e => { const t = e.touches[0], el = e.touches.length === 1 && at(t); t0 = el && box.contains(el) ? { x: t.clientX, y: t.clientY, a: el.dataset.a, v: el.dataset.v } : null; }, { passive: true });
+  box.addEventListener('touchmove', e => { const t = e.touches[0]; if (t0 && Math.hypot(t.clientX - t0.x, t.clientY - t0.y) > 10) t0 = null; }, { passive: true });
+  box.addEventListener('touchcancel', () => { t0 = null; }, { passive: true });
+  box.addEventListener('touchend', e => {
+    const s = t0; t0 = null; if (!s || e.touches.length) return;
+    const el = at(e.changedTouches[0]); // the pill redraws every second, so its button may be a new one with the same action
+    if (!el || !box.contains(el) || el.disabled || el.dataset.a !== s.a || el.dataset.v !== s.v || !A[s.a]) return;
+    e.preventDefault(); // no click after this, so the action runs once
+    try { A[s.a](el, e); } catch (err) { console.error(err); toast('Something went wrong'); }
+  });
+}
+fastTap(document.getElementById('tabs')); fastTap(document.getElementById('pill'));
 document.addEventListener('input', e => { const el = e.target.closest('[data-on]'); if (el && I[el.dataset.on]) I[el.dataset.on](el, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && C[el.dataset.ch]) C[el.dataset.ch](el, e); });
 document.addEventListener('keydown', e => {
