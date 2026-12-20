@@ -45,7 +45,7 @@ function openPicker(o) {
   openSheet({
     id: 'picker', full: true, title: o.ing ? 'Add ingredient' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', seg: 'all', ...o },
     render: s => `<div class="search"><input id="pk-q" class="in" type="search" placeholder="Search foods" data-on="pickQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods" value="${esc(s.P.q)}">${ic('search', 'sm')}</div>
-      <div class="chips"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button>${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button>${o.ing ? '' : `<button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button>`}</div>
+      <div class="chips"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button><button class="chip" data-a="labelFood">${ic('camera', 'sm')}Label</button>${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button>${o.ing ? '' : `<button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button>`}</div>
       ${o.ing ? '' : seg('pickSeg', [['all', 'All'], ['fav', 'Favorites'], ['meals', 'Meals']], s.P.seg, 'sm')}
       <div id="pk-list" class="mt8">${foodList(s.P.q, s.P.seg, ctx)}</div>`,
     focus: finePointer() ? '#pk-q' : null
@@ -172,7 +172,7 @@ function foodEdBody() {
       <label class="fld"><span>Serving name (optional)</span><input id="fe-sn" class="in" value="${esc(FE.servingName || '')}" data-on="fe" data-k="servingName" placeholder="${FE.unit === 'g' ? 'scoop, tbsp' : 'egg, slice'}" autocomplete="off"></label>
       ${FE.unit === 'unit' ? `<label class="fld"><span>Weight of one (optional)</span>${unitIn('fe-gpu', FE._gpu, foodU(), { dec: 1, on: 'fe', attrs: 'data-k="_gpu"', label: 'Weight of one unit' })}</label>` : '<span></span>'}
     </div>
-    <div class="lbl">Per serving</div>
+    <div class="row between lbl-row"><div class="lbl">Per serving</div><button class="chip sm" data-a="feLabel">${ic('camera', 'sm')}Read label</button></div>
     <div class="f3">
       <label class="fld"><span>Protein</span>${unitIn('fe-p', FE._p, 'g', { dec: 1, on: 'fe', attrs: 'data-k="_p"', label: 'Protein' })}</label>
       <label class="fld"><span>Carbs</span>${unitIn('fe-c', FE._c, 'g', { dec: 1, on: 'fe', attrs: 'data-k="_c"', label: 'Carbs' })}</label>

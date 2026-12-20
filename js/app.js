@@ -57,6 +57,26 @@ window.addEventListener('pagehide', () => { if (S.active) putKV('active', S.acti
   render();
   setInterval(tick, 250);
   if (S.active) wake(true);
-  if ('serviceWorker' in navigator && !IN_FRAME && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !IN_FRAME && /^https?:$/.test(location.protocol)) swSetup();
   if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
 })();
+
+// ---------- updates: a new version takes over at once, but an open page keeps running the old files ----------
+function swSetup() {
+  const sw = navigator.serviceWorker; let ctl = sw.controller;
+  // the first install also changes the controller; only a change from an older version means new files
+  sw.addEventListener('controllerchange', () => { const was = ctl; ctl = sw.controller; if (was) updateReady(); });
+  sw.register('sw.js').then(reg => {
+    // fetch the label reader ahead (once, 17.5 MB), unless the phone asks to save data or cannot run it
+    sw.ready.then(r => setTimeout(() => { if (!navigator.connection?.saveData && simdOK()) r.active?.postMessage({ type: 'ocr', files: OCR_FILES }); }, 8000));
+    // an installed app can stay open for days: look for an update when it comes back to the front, at most once an hour
+    let last = Date.now();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > 36e5) { last = Date.now(); reg.update().catch(() => {}); } });
+  }).catch(() => {});
+}
+function updateReady() {
+  $('#upd').innerHTML = `<div class="toast" role="status">${ic('cycle')}<span class="msg">New version ready</span><button class="later" data-a="updLater">Later</button><button data-a="updReload">Reload</button></div>`;
+}
+// a workout in progress is saved first and comes back after the reload
+A.updReload = () => { if (S.active) putKV('active', S.active); Store.flush(); setTimeout(() => location.reload(), 150); };
+A.updLater = () => { $('#upd').innerHTML = ''; };

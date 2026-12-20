@@ -148,17 +148,17 @@ async function foodFromCode(code) {
     return openAmount({ food: own, date: selDate(), slot: guessSlot() });
   }
   const blank = msg => { openFoodEd(null, { pre: { barcode: code }, log: true }); toast(msg); };
-  if (navigator.onLine === false) return blank('Offline: type it in from the label. The next scan finds it.');
+  if (navigator.onLine === false) return blank('Offline: type it in, or tap Read label. The next scan finds it.');
   const wait = openSheet({ id: 'scanLook', title: 'Looking it up', render: () => `<p class="muted">Barcode <span class="num">${esc(code)}</span> on Open Food Facts…</p>` });
   let p;
   try { p = await offProduct(code); } catch (e) { console.warn('lookup', e); p = undefined; }
   if (!SHEETS.includes(wait)) return; // closed while waiting
   closeSheet(wait, true);
-  if (p === undefined) return blank('Could not reach Open Food Facts. Type it in from the label.');
-  if (p === null) return blank('Not in Open Food Facts yet. Type it in from the label: the next scan finds it.');
+  if (p === undefined) return blank('Could not reach Open Food Facts. Type it in, or tap Read label.');
+  if (p === null) return blank('Not in Open Food Facts yet. Type it in or tap Read label: the next scan finds it.');
   const o = offToFood(p, code), x = o.per, f1 = k => x[k] == null ? '–' : (k === 'kcal' ? Math.round(x[k]) : r1(x[k]));
   const src = `From Open Food Facts. Check it against the label before saving.${o.srv !== 100 ? `<br>One serving is ${fmtG(o.srv)}. Per 100 g: <span class="num">${f1('kcal')} kcal · P ${f1('p')} · C ${f1('c')} · F ${f1('fat')}</span>` : ''}`;
   openFoodEd(null, { pre: o.pre, src, log: true });
-  if (!o.has) toast('Found it, but without nutrition values. Type them in from the label.');
+  if (!o.has) toast('Found it, but without nutrition values. Type them in, or tap Read label.');
   else if (!o.pre.name) toast('Found it, but without a name. Give it one.');
 }
