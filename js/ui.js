@@ -120,7 +120,7 @@ function guessSlot() {
 }
 const slotChips = (sel, act) => `<div class="chips">${S.set.slots.map(s => `<button class="chip ${s.id === sel ? 'on' : ''}" data-a="${act}" data-v="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`;
 function pickChip(el) { el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); }
-function demoNote() { return S.meta.demo ? `<div class="demo-note"><span>Sample history is shown so the charts have something to draw.</span><button class="link" data-a="clearDemo">Remove</button></div>` : ''; }
+function demoNote() { return S.meta.demo ? `<div class="demo-note"><span>You are looking at sample data.</span><button class="link" data-a="clearDemo">Remove</button></div>` : ''; }
 function banner() {
   const w = S.active; if (!w || UI.tab === 'workout') return '';
   return `<button class="wbanner" data-a="tab" data-v="workout"><span class="dot"></span><span class="grow">${w.editOf ? 'Editing workout' : esc(w.name)}</span>${w.editOf ? '' : `<span class="num" data-elapsed>${fmtClock((Date.now() - w.start) / 1000)}</span>`}${ic('chevR', 'sm')}</button>`;

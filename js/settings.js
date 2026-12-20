@@ -20,14 +20,14 @@ VIEWS.settings = () => {
     <div class="lbl mt12">Weight added per step on a set</div>
     <div class="f2"><label class="fld"><span>In kg</span>${unitIn('s-stepkg', S.set.stepKg, 'kg', { dec: 1, on: 'setNum', attrs: 'data-k="stepKg" data-min="0.1" data-max="50"', label: 'Weight step in kg' })}</label>
       <label class="fld"><span>In lb</span>${unitIn('s-steplb', S.set.stepLb, 'lb', { dec: 1, on: 'setNum', attrs: 'data-k="stepLb" data-min="0.1" data-max="100"', label: 'Weight step in lb' })}</label></div>
-    <div class="muted xs mt8">Type any step, like 2,5 or 1,25. The − and + buttons on a set use the one for your gym unit.</div>
+    <div class="muted xs mt8">The − and + buttons on a set use the step for your gym unit.</div>
   </section>
   <div class="sec-h"><span class="h2">Daily targets</span></div>
   ${targetsCard()}
   <div class="sec-h"><span class="h2">Goal</span></div>
   <div class="list"><button class="li" data-a="goalOpen">${ic('target')}<span class="t">${esc(goalShort())}<span class="d">${S.set.goal ? 'The weekly check-in suggests calories for it' : 'Lose, keep or gain, at your pace. The weekly check-in suggests the calories'}</span></span>${ic('chevR', 'sm dim')}</button></div>
   <div class="sec-h"><span class="h2">AI</span></div>
-  <div class="list"><button class="li" data-a="gkOpen">${ic('spark')}<span class="t">${gemKey() ? 'Gemini key saved' : 'Set up AI'}<span class="d">${gemKey() ? 'Photos are estimated by Google Gemini, free tier' : 'A free Gemini key, once. Then photograph a meal to log it'}</span></span>${ic('chevR', 'sm dim')}</button></div>
+  <div class="list"><button class="li" data-a="gkOpen">${ic('spark')}<span class="t">${gemKey() ? 'Gemini key saved' : 'Set up AI'}<span class="d">${gemKey() ? 'Photos are estimated by Google Gemini, free tier' : 'Log a meal from a photo, with a free Gemini key'}</span></span>${ic('chevR', 'sm dim')}</button></div>
   <details class="card more"><summary>More options</summary>
     <div class="li-in"><span class="grow">RPE per set<span class="d">How hard a set felt, 1–10</span></span>${sw('sw-rpe', S.set.showRpe, 'setBool', 'data-k="showRpe"')}</div>
     <div class="li-in"><span class="grow">Rest timer sound</span>${sw('sw-snd', S.set.restSound, 'setBool', 'data-k="restSound"')}</div>

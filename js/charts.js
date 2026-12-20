@@ -53,7 +53,7 @@ function drawChart(el) {
   let defs = '', g = '';
   const grads = new Map();
   const grad = (c, a = 1, b = 0.35) => { const k = `${c}|${a}|${b}`; if (!grads.has(k)) { const id = `${uid0}g${grads.size}`; grads.set(k, id); defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="${b}"/></linearGradient>`; } return `url(#${grads.get(k)})`; };
-  for (const t of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="#fff" stroke-opacity="${t === lo && sp.zero ? '.2' : '.26'}" ${t === lo && sp.zero ? '' : 'stroke-dasharray="1 3"'}/><text x="${L - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink3)">${fy(t)}</text>`;
+  for (const t of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="#fff" stroke-opacity="${t === lo && sp.zero ? '.18' : '.07'}"/><text x="${L - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink3)">${fy(t)}</text>`;
   const nx = Math.max(2, Math.min(5, Math.floor(pw / 72)));
   for (let i = 0; i < nx; i++) {
     const x = Math.round(sp.x0 + (span - 1) * i / (nx - 1)), px = L + ((x - sp.x0) + 0.5) / span * pw;

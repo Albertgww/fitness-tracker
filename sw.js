@@ -1,11 +1,11 @@
 /* Fitness tracker · offline cache. Bump VERSION when any file changes. */
-const VERSION = 'ft-v27';
+const VERSION = 'ft-v28';
 // the label reader's files (vendor/ocr/, about 17.5 MB) live in their own cache, kept across app versions.
 // Rename it when any of them changes.
 const OCR = 'ft-ocr-1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/core.js', 'js/calc.js', 'js/ui.js', 'js/viz.js', 'js/charts.js', 'js/today.js', 'js/food.js', 'js/scan.js', 'js/label.js', 'js/photo.js', 'js/workout.js', 'js/progress.js', 'js/goal.js', 'js/settings.js', 'js/app.js',
-  'vendor/barcode-detector.js', 'vendor/zxing_reader.wasm', 'vendor/fonts/inter-tight-latin-wght-normal.woff2', 'vendor/fonts/jetbrains-mono-latin-wght-normal.woff2',
+  'vendor/barcode-detector.js', 'vendor/zxing_reader.wasm', 'vendor/fonts/inter-tight-latin-wght-normal.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== OCR).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
