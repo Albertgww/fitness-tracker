@@ -59,9 +59,12 @@ const liftIn = v => liftU() === 'lb' ? v * LB : v;
 const fmtLift = kg => (kg == null || !Number.isFinite(kg)) ? '' : String(+liftOut(kg).toFixed(2));
 const stepLift = () => liftU() === 'lb' ? (S.set.stepLb || 5) : (S.set.stepKg || 2.5);
 function fmtVol(kg) { const u = liftU(), v = u === 'lb' ? kg / LB : kg; if (u === 'kg' && v >= 1000) return `${rnd(v / 1000, 1)} t`; if (u === 'lb' && v >= 10000) return `${rnd(v / 1000, 1)}k lb`; return `${Math.round(v)} ${u}`; }
-const perBwU = () => bwU() === 'lb' ? 'g/lb' : 'g/kg';
-const perBwOut = gpk => bwU() === 'lb' ? gpk * LB : gpk; // g per kg -> g per lb
-const perBwIn = v => bwU() === 'lb' ? v / LB : v;
+// grams per bodyweight can be set per kg or per lb, whatever unit the scale uses; targets are stored per kg
+const pbU = () => S.set.pbUnit === 'lb' || S.set.pbUnit === 'kg' ? S.set.pbUnit : bwU();
+const perBwU = () => pbU() === 'lb' ? 'g/lb' : 'g/kg';
+const perBwOut = gpk => pbU() === 'lb' ? gpk * LB : gpk; // g per kg -> g per lb
+const perBwIn = v => pbU() === 'lb' ? v / LB : v;
+const fmtPbW = kg => `${(pbU() === 'lb' ? kg / LB : kg).toFixed(1)} ${pbU()}`; // the weight a per-bodyweight target is multiplied by
 const gOut = g => foodU() === 'oz' ? g / OZ : g;
 const gIn = v => foodU() === 'oz' ? v * OZ : v;
 const fmtG = g => foodU() === 'oz' ? `${rnd(g / OZ, 1)} oz` : `${Math.round(g)} g`;
@@ -84,6 +87,7 @@ const ICONS = {
   scale: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 10a4 4 0 0 1 7 0"/><path d="m12 10 1.6-2.2"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>',
+  chart: '<path d="M4 20h16"/><path d="m4 15 5-5 4 3 7-8"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>', down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
   download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>', upload: '<path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/>',
   share: '<path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
@@ -200,7 +204,7 @@ const defMacros = c => ({ kcalMode: 'macros', kcal: 2500, p: { mode: 'perkg', v:
 const defTargetCfg = () => ({ ref: 'avg7', fixedKg: 80, split: false, train: defMacros(3.5), rest: defMacros(2.5) });
 function defaultSettings() {
   return {
-    v: 1, bwUnit: 'kg', liftUnit: 'kg', splitUnits: false, foodUnit: 'g', stepKg: 2.5, stepLb: 5,
+    v: 1, bwUnit: 'kg', liftUnit: 'kg', splitUnits: false, foodUnit: 'g', pbUnit: null, stepKg: 2.5, stepLb: 5,
     restDefault: 180, restSound: true, restVibrate: true, showRpe: false, keepAwake: true,
     weeklyGoal: 5, nutTol: 10, protMin: 90, nutWeekGoal: 5, manualKg: 80,
     slots: [{ id: 'breakfast', name: 'Breakfast' }, { id: 'lunch', name: 'Lunch' }, { id: 'dinner', name: 'Dinner' }, { id: 'snacks', name: 'Snacks' }],

@@ -1,46 +1,53 @@
 'use strict';
-/* Fitness tracker · Today: energy gauge, macros, meals, training week, weigh-in, streaks */
+/* Fitness tracker · Macros tab: the day (week strip, summary, meals, weigh-in) and nutrition and bodyweight trends */
 
-VIEWS.today = () => {
+VIEWS.macros = () => `${demoNote()}${banner()}${UI.mac === 'trends' ? macTrends() : macDay()}`;
+A.macView = el => { UI.mac = el.dataset.v; render(); window.scrollTo(0, 0); };
+
+function macDay() {
   const d = selDate(), t = dayTargets(d), tot = dayTotals(d);
-  return `${demoNote()}${banner()}
-  <header class="top">
-    <div class="dpick"><div class="cap">${DOWL[dow(d)]} · ${fmtD(d)}</div><h1 class="h1">${dayLabel(d)}</h1><input type="date" id="dpick" value="${d}" data-ch="pickDate" aria-label="Choose a date"></div>
-    <div class="row gap8"><button class="circ" data-a="dayShift" data-v="-1" aria-label="Previous day">${ic('chevL')}</button><button class="circ" data-a="dayShift" data-v="1" aria-label="Next day">${ic('chevR')}</button></div>
+  return `<header class="top dh">
+    <div class="dpick grow"><h1 class="h1">${dayLabel(d)}</h1><div class="sub">${DOWL[dow(d)]} · ${fmtD(d)}</div><input type="date" id="dpick" value="${d}" data-ch="pickDate" aria-label="Choose a date"></div>
+    <button class="circ" data-a="macView" data-v="trends" aria-label="Trends">${ic('chart')}</button>
   </header>
-  ${energyCard(d, t, tot)}
-  ${quickRow()}
+  ${weekStrip(d)}
+  ${sumCard(d, t, tot)}
+  <div class="sec-h"><span class="h2">Meals</span><button class="link muted sm" data-a="slotNew">${ic('plus', 'xs')}Add meal</button></div>
   ${mealsHtml(d)}
-  ${todayWorkout(d)}
-  ${weightCard(d)}
-  ${streakCards()}`;
-};
+  <div class="sec-h"><span class="h2">Weight</span>${avg7(d) ? `<span class="muted sm num">7-day avg ${fmtBw(avg7(d))} ${bwU()}</span>` : ''}</div>
+  ${weightCard(d)}`;
+}
 
-function energyCard(d, t, tot) {
+// the week of the day shown: tap a day to open it, a dot marks days with food logged
+function weekStrip(d) {
+  const ws = wkStart(d), t = today();
+  return `<div class="wstrip"><button class="ws-nav" data-a="dayShift" data-v="-7" aria-label="Previous week">${ic('chevL', 'sm')}</button>${[0, 1, 2, 3, 4, 5, 6].map(i => {
+    const x = addDays(ws, i), on = entriesOn(x).length > 0;
+    return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'now' : ''}" data-a="daySel" data-v="${x}" aria-label="${DOWL[i]} ${fmtD(x)}"><small>${DOW[i][0]}</small><b class="num">${+x.slice(8)}</b><i class="${on ? 'on' : ''}"></i></button>`;
+  }).join('')}<button class="ws-nav" data-a="dayShift" data-v="7" aria-label="Next week">${ic('chevR', 'sm')}</button></div>`;
+}
+
+// eaten · kcal left · goal, then the three macros side by side
+function sumCard(d, t, tot) {
   const pct = t.kcal ? tot.kcal / t.kcal : 0, over = tot.kcal > t.kcal + 0.5, left = Math.round(t.kcal - tot.kcal), ov = S.days[d]?.train;
-  const n = String(Math.abs(left)), h = n.length <= 3 ? 46 : n.length === 4 ? 40 : 32, col = over ? CLR.bad : CLR.kcal;
-  const inner = `<span class="clbl" style="color:${col}">${over ? 'kcal over' : 'kcal left'}</span><span class="g-num" style="color:${over ? CLR.bad : '#fff'}">${dotNum(n, { h, label: `${n} kcal ${over ? 'over target' : 'left'}` })}</span><span class="g-sub num"><b>${Math.round(tot.kcal)}</b> / ${t.kcal} kcal</span>`;
-  return `<section class="card glow hero" style="--g:${col}">
-    <div class="row between">${capLbl('Energy', CLR.kcal, ic('flame', 'xs fill'))}${t.split ? `<button class="chip xs" data-a="trainMenu">${ic(t.train ? 'dumbbell' : 'calendar', 'xs')}${t.train ? 'Training day' : 'Rest day'}${ov === true || ov === false ? '' : ' · auto'}</button>` : `<span class="muted xs num">${Math.round(pct * 100)}% eaten</span>`}</div>
-    <div class="hero-g">${gauge(pct, { size: 214, n: 64, colors: [CLR.kcalA, over ? CLR.bad : CLR.kcal], inner })}</div>
-    ${['p', 'c', 'fat'].map(m => macroRow(m, tot[m], t)).join('')}
-    ${t.src === 'manual' ? `<div class="warnline">${ic('warn', 'sm')}<span>No weigh-in yet. Targets use your manual weight, ${fmtBw(t.refKg)} ${bwU()}.</span><button class="chip sm on" data-a="focusBw">Log weight</button></div>` : `<div class="refline">${ic('scale', 'xs')}${esc(refText(t.ref))}</div>`}
+  const n = String(Math.abs(left)), h = n.length <= 3 ? 24 : n.length === 4 ? 20 : 16, col = over ? CLR.bad : CLR.kcal;
+  const cfg = cfgFor(d), b = cfg[t.split && !t.train ? 'rest' : 'train'] || cfg.train; // which macros are set per bodyweight
+  const inner = `<span class="g-num" style="color:${over ? CLR.bad : '#fff'}">${dotNum(n, { h, label: `${n} kcal ${over ? 'over target' : 'left'}` })}</span><span class="clbl" style="color:${col}">${over ? 'kcal over' : 'kcal left'}</span>`;
+  return `<section class="card glow sum" style="--g:${col}">
+    <div class="sum-r"><div class="sum-s"><b class="num">${Math.round(tot.kcal)}</b><small>Eaten</small></div>
+      ${gauge(pct, { size: 128, n: 48, colors: [CLR.kcalA, over ? CLR.bad : CLR.kcal], inner })}
+      <div class="sum-s"><b class="num">${t.kcal}</b><small>Goal</small></div></div>
+    <div class="sum-m">${['p', 'c', 'fat'].map(m => macCol(m, tot[m], t, b)).join('')}</div>
+    ${t.split ? `<div class="sum-f"><button class="chip xs" data-a="trainMenu">${ic(t.train ? 'dumbbell' : 'calendar', 'xs')}${t.train ? 'Training day' : 'Rest day'}${ov === true || ov === false ? '' : ' · auto'}</button></div>` : ''}
+    ${t.src === 'manual' ? `<div class="warnline">${ic('warn', 'sm')}<span>No weigh-in yet. Targets use ${fmtBw(t.refKg)} ${bwU()}.</span><button class="chip sm on" data-a="focusBw">Log</button></div>` : ''}
   </section>`;
 }
-function macroRow(m, eaten, t) {
-  const tg = t[m], over = eaten > tg + 0.5, left = Math.round(tg - eaten), bad = over && m !== 'p'; // extra protein is fine, extra carbs or fat is not
-  const pb = g => t.refKg ? perBwOut(g / t.refKg).toFixed(2) : '–';
-  return `<div class="mrow"><div class="mrow-h">${capLbl(MN[m], MCLR[m])}<span class="val num"><b class="${bad ? 'red' : ''}">${Math.round(eaten)}</b> / ${tg} g</span></div>
-    ${capBar(eaten, tg, MCLR[m], { label: `${MN[m]}: ${Math.round(eaten)} of ${tg} g`, flag: m !== 'p' })}
-    <div class="mrow-f num"><span>${pb(eaten)} / ${pb(tg)} ${perBwU()}</span><span class="${bad ? 'red' : ''}">${over ? (bad ? `${-left} g over` : `${-left} g above target`) : `${left} g left`}</span></div></div>`;
-}
-function quickRow() {
-  const last = lastEntry();
-  return `<div class="chips">
-    ${last ? `<button class="chip" data-a="repeatLast">${ic('repeat', 'sm')}<span class="t">Repeat ${esc(last.name)}</span></button>` : ''}
-    <button class="chip" data-a="quickAdd">${ic('zap', 'sm')}Quick add</button>
-    <button class="chip" data-a="focusBw">${ic('scale', 'sm')}Weigh in</button>
-  </div>`;
+function macCol(m, eaten, t, b) {
+  const tg = t[m], over = eaten > tg + 0.5, bad = over && m !== 'p'; // extra protein is fine, extra carbs or fat is not
+  const pb = b?.[m]?.mode === 'perkg' && t.refKg ? `${perBwOut(eaten / t.refKg).toFixed(2)} ${perBwU()}` : '';
+  return `<div class="mcol"><span class="mcol-l" style="color:${MCLR[m]}">${MN[m]}</span>
+    ${capBar(eaten, tg, MCLR[m], { label: `${MN[m]}: ${Math.round(eaten)} of ${tg} g`, flag: m !== 'p', cls: ' thin' })}
+    <span class="mcol-v num"><b class="${bad ? 'red' : ''}">${Math.round(eaten)}</b> / ${tg} g</span>${pb ? `<span class="mcol-pb num">${pb}</span>` : ''}</div>`;
 }
 function entAmt(e) {
   if (e.mode === 'quick') return 'Quick add';
@@ -52,49 +59,38 @@ const entRow = e => `<div class="swipe" data-swipe="ent" data-id="${e.id}"><div 
   <div class="swipe-fg ent" data-a="editEnt" data-id="${e.id}" role="button" tabindex="0">
     <div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(entAmt(e))} · P ${r0(e.p)} · C ${r0(e.c)} · F ${r0(e.fat)}</div></div>
     <div class="k num">${Math.round(e.kcal)}<small>kcal</small></div></div></div>`;
+// one row per meal: what is in it, its kcal and a + button; tap the row for the foods
+const MEAL_CLR = () => [CLR.kcal, MCLR.c, MCLR.p, MCLR.fat, CLR.body];
+const slotEntries = (d, slot) => entriesOn(d).filter(e => slot ? e.slot === slot : !S.set.slots.some(s => s.id === e.slot));
 function mealsHtml(d) {
-  const es = entriesOn(d), ids = new Set(S.set.slots.map(s => s.id)), y = entriesOn(addDays(d, -1));
-  const groups = S.set.slots.map(s => ({ ...s, es: es.filter(e => e.slot === s.id) }));
-  const orphan = es.filter(e => !ids.has(e.slot)); if (orphan.length) groups.push({ id: '', name: 'Other', es: orphan, other: true });
-  return groups.map(g => {
-    const tt = totals(g.es), yc = g.other ? 0 : y.filter(e => e.slot === g.id).length;
-    return `<section class="card meal">
-      <div class="meal-h"><span class="nm">${esc(g.name)}</span><span class="kc num">${g.es.length ? Math.round(tt.kcal) + ' kcal' : ''}</span><span class="sp"></span>
-        ${g.other ? '' : `<button class="icon-btn" data-a="slotMenu" data-v="${esc(g.id)}" aria-label="${esc(g.name)} options">${ic('more')}</button><button class="circ add" data-a="addTo" data-v="${esc(g.id)}" aria-label="Add food to ${esc(g.name)}">${ic('plus')}</button>`}</div>
-      ${g.es.length ? `<div>${g.es.slice().sort((a, b) => a.ts - b.ts).map(entRow).join('')}</div><div class="mline">${macroTxt(tt.p, tt.c, tt.fat)}${macroSplit(tt.p, tt.c, tt.fat)}</div>`
-        : `<div class="empty">${yc ? `<button class="link muted" data-a="copyY" data-v="${esc(g.id)}">${ic('copy', 'xs')}Copy yesterday’s ${esc(g.name.toLowerCase())} (${yc})</button>` : 'Nothing logged'}</div>`}
-    </section>`;
-  }).join('') + `<button class="btn block ghost-b" data-a="slotNew">${ic('plus', 'sm')}Add meal</button>`;
+  const groups = S.set.slots.map(s => ({ ...s, es: slotEntries(d, s.id) }));
+  const orphan = slotEntries(d, ''); if (orphan.length) groups.push({ id: '', name: 'Other', es: orphan, other: true });
+  const cl = MEAL_CLR();
+  return `<section class="card pad0 meals">${groups.map((g, i) => {
+    const tt = totals(g.es), names = g.es.slice().sort((a, b) => a.ts - b.ts).map(e => e.name).join(', ');
+    return `<div class="mealr"><button class="mealr-m" data-a="mealOpen" data-v="${esc(g.id)}"><span class="mealr-i" style="--c:${cl[i % cl.length]}">${esc(g.name.slice(0, 1).toUpperCase())}</span>
+      <span class="grow mealr-t"><span class="t">${esc(g.name)}</span><span class="s">${g.es.length ? esc(names) : 'Nothing yet'}</span></span>${g.es.length ? `<span class="k num">${Math.round(tt.kcal)}<small>kcal</small></span>` : ''}</button>
+      ${g.other ? '' : `<button class="circ add" data-a="addTo" data-v="${esc(g.id)}" aria-label="Add food to ${esc(g.name)}">${ic('plus', 'sm')}</button>`}</div>`;
+  }).join('')}</section>`;
 }
+// a meal's foods in a sheet: tap one to change it, swipe left to delete
+function openMeal(slot) {
+  openSheet({ id: 'meal', live: true, title: slotName(slot), slot, date: selDate(), render: s => {
+    const es = slotEntries(s.date, s.slot).sort((a, b) => a.ts - b.ts), tt = totals(es), y = s.slot && !es.length ? slotEntries(addDays(s.date, -1), s.slot).length : 0;
+    return `<div class="msum num"><b>${Math.round(tt.kcal)} kcal</b> · P ${r0(tt.p)} · C ${r0(tt.c)} · F ${r0(tt.fat)}</div>
+      ${es.length ? `<div class="mlist">${es.map(entRow).join('')}</div>` : `<p class="muted sm">Nothing logged in ${esc(slotName(s.slot).toLowerCase())} yet.</p>`}
+      ${s.slot ? `<div class="row gap8 mt12"><button class="btn pri grow" data-a="addTo" data-v="${esc(s.slot)}">${ic('plus', 'sm')}Add food</button>${y ? `<button class="btn" data-a="copyY" data-v="${esc(s.slot)}">${ic('copy', 'sm')}Yesterday</button>` : ''}<button class="btn" data-a="slotMenu" data-v="${esc(s.slot)}" aria-label="${esc(slotName(s.slot))} options">${ic('more', 'sm')}</button></div>` : ''}`;
+  } });
+}
+A.mealOpen = el => openMeal(el.dataset.v);
 const wRow = w => `<button class="wrow" data-a="openW" data-id="${w.id}"><span class="wd"><small>${DOW[dow(w.date)].toUpperCase()}</small><b>${+w.date.slice(8)}</b></span><span class="grow"><span class="t">${esc(w.name)}</span><span class="s">${wStats(w)}</span></span>${prCount(w) ? `<span class="prb" title="Exercises with a PR">${ic('trophy', 'xs')}${prCount(w)}</span>` : ''}${ic('chevR', 'sm dim')}</button>`;
-function todayWorkout(d) {
-  const ws = workoutDates().get(d) || [], act = S.active && !S.active.editOf && S.active.date === d ? S.active : null, wk = wkStart(d);
-  let h = '';
-  if (act) h += `<button class="wrow" data-a="tab" data-v="workout"><span class="wd live"><small>NOW</small><b>${ic('timer')}</b></span><span class="grow"><span class="t">${esc(act.name)}</span><span class="s">In progress · <span class="num" data-elapsed>${fmtClock((Date.now() - act.start) / 1000)}</span></span></span>${ic('chevR', 'sm dim')}</button>`;
-  h += ws.map(wRow).join('');
-  if (!h) h = d === today() && !S.active ? `<button class="btn pri block" data-a="tab" data-v="workout">${ic('dumbbell')}Start workout</button>` : `<div class="empty">No workout logged</div>`;
-  const n = weekCount(wk), g = S.set.weeklyGoal;
-  return `<section class="card"><div class="row between">${capLbl('Training', CLR.train, ic('dumbbell', 'xs'))}<span class="wk-n num"><b>${n}</b>/${g}<small> this week</small></span></div>
-    ${weekCols(x => workoutDates().has(x) ? 1 : 0, CLR.train, { ws: wk })}
-    <div class="mt12">${h}</div></section>`;
-}
+// weigh-in for the day shown: − and + step 0.1 and save at once, or type a value
 function weightCard(d) {
-  const w = S.weights.find(x => x.date === d), last = lastWeight(d), a = avg7(d), a0 = avg7(addDays(d, -7));
-  const pts = weightsAsc().filter(x => x.date <= d && x.date > addDays(d, -42)).map(x => ({ x: dnum(x.date), y: bwOut(x.kg) }));
-  const ch = a != null && a0 != null ? bwOut(a) - bwOut(a0) : null;
-  return `<section class="card" id="bw-card"><div class="row between">${capLbl('Bodyweight', CLR.body, ic('scale', 'xs'))}${a ? `<span class="muted sm num">7-day avg ${fmtBw(a)} ${bwU()}</span>` : ''}</div>
-    <div class="bw-row"><div class="bw-v"><span><b class="num">${last ? fmtBw(last.kg) : '–'}</b><small>${bwU()}</small></span>${ch != null ? `<span class="dpill flat">${ic(ch > 0.05 ? 'up' : ch < -0.05 ? 'down' : 'minus', 'xs')}${Math.abs(ch).toFixed(1)} ${bwU()} <span class="muted">vs last week</span></span>` : ''}</div>
-      <div class="bw-sp">${pts.length > 1 ? spark(pts, { color: CLR.body, w: 132, h: 52, dots: false }) : ''}</div></div>
-    <div class="row mt12"><div class="unit-in grow">${numIn('bw-in', w ? fmtBw(w.kg) : '', { dec: 1, cls: 'big', enter: 'saveBw', ph: last ? fmtBw(last.kg) : (bwU() === 'kg' ? '80.0' : '176.0'), label: `Bodyweight in ${bwU()}` })}<span class="u">${bwU()}</span></div><button class="btn pri" data-a="saveBw">${w ? 'Update' : 'Save'}</button></div>
-    ${w ? `<div class="muted sm mt8">Logged ${fmtD(d)}${w.ts ? ' at ' + fmtHM(w.ts) : ''}</div>` : ''}</section>`;
-}
-const weekDots = (f, color, big) => { const t = today(), ws = wkStart(t); return `<div class="dots ${big ? 'lg' : ''}" style="--c:${color}">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(ws, i); return `<i class="${f(d) ? 'on' : ''} ${d === t ? 'now' : ''} ${d > t ? 'fut' : ''}" title="${DOWL[i]}"></i>`; }).join('')}</div>`; };
-function streakCards() {
-  const tr = trainStreaks(), nu = nutStreaks(), ws = wkStart(today());
-  return `<div class="grid2">
-    <button class="card stk" data-a="goStreaks" data-v="train" style="--c:${CLR.train}">${capLbl('Training streak', CLR.train)}<span class="stv">${ic('flame', 'fill')}<b class="num">${tr.cur}</b>${tr.cur === 1 ? 'week' : 'weeks'}</span>${weekDots(d => workoutDates().has(d), CLR.train)}<span class="muted xs">${weekCount(ws)}/${S.set.weeklyGoal} this week</span></button>
-    <button class="card stk" data-a="goStreaks" data-v="nut" style="--c:${CLR.kcal}">${capLbl('On-target streak', CLR.kcal)}<span class="stv">${ic('flame', 'fill')}<b class="num">${nu.cur}</b>${nu.cur === 1 ? 'day' : 'days'}</span>${weekDots(d => nutStatus(d) === 'hit', CLR.kcal)}<span class="muted xs">Best ${plural(nu.best || 0, 'day')}</span></button>
-  </div>`;
+  const w = S.weights.find(x => x.date === d), last = lastWeight(d), u = bwU();
+  return `<section class="card wt" id="bw-card"><div class="wt-l grow"><span class="t">${w ? (d === today() ? 'Today' : 'Logged') : last ? `Last ${fmtDs(last.date)}` : 'No weigh-in'}</span><small>${w ? 'saved' : last ? 'tap − or + to log' : 'type it'}</small></div>
+    <button class="circ" data-a="bwStep" data-v="-1" aria-label="0.1 ${u} less">${ic('minus', 'sm')}</button>
+    <div class="wt-v">${numIn('bw-in', w ? fmtBw(w.kg) : '', { dec: 1, enter: 'saveBw', ph: last ? fmtBw(last.kg) : (u === 'kg' ? '80.0' : '176.0'), label: `Bodyweight in ${u}`, attrs: 'data-ch="bwCh"' })}<span class="u">${u}</span></div>
+    <button class="circ" data-a="bwStep" data-v="1" aria-label="0.1 ${u} more">${ic('plus', 'sm')}</button></section>`;
 }
 
 // ---------- actions ----------
@@ -104,6 +100,7 @@ A.tab = el => {
   UI.tab = v; render(); window.scrollTo(0, 0);
   if (v === 'workout' && S.active) wake(true);
 };
+A.daySel = el => { const d = el.dataset.v; UI.date = d === today() ? null : d; render(); };
 A.dayShift = el => { const d = addDays(selDate(), +el.dataset.v); UI.date = d === today() ? null : d; render(); };
 C.pickDate = el => { const v = parseDateIn(el.value); if (!v) return; UI.date = v === today() ? null : v; render(); };
 A.addTo = el => openPicker({ slot: el.dataset.v, date: selDate() });
@@ -115,12 +112,14 @@ function copyYesterday(slot) {
   undoable(`Copied ${plural(made.length, 'item')} to ${esc(slotName(slot))}`, () => made.forEach(e => put('entries', e)), () => made.forEach(e => del('entries', e.id)));
 }
 A.slotMenu = el => {
-  const slot = el.dataset.v, d = selDate(), mine = entriesOn(d).filter(e => e.slot === slot);
+  const slot = el.dataset.v, d = selDate(), mine = entriesOn(d).filter(e => e.slot === slot), idx = S.set.slots.findIndex(s => s.id === slot);
   menu(slotName(slot), [
     { icon: 'plus', label: 'Add food', fn: () => openPicker({ slot, date: d }) },
     { icon: 'zap', label: 'Quick add', fn: () => openQuick({ slot, date: d }) },
     { icon: 'copy', label: `Copy yesterday’s ${slotName(slot).toLowerCase()}`, fn: () => copyYesterday(slot) },
     { icon: 'edit', label: 'Rename meal', fn: () => openSlotName(slot) },
+    { icon: 'chevU', label: 'Move up', hide: idx < 1, fn: () => moveSlot(idx, -1) },
+    { icon: 'chevD', label: 'Move down', hide: idx < 0 || idx >= S.set.slots.length - 1, fn: () => moveSlot(idx, 1) },
     { icon: 'trash', label: `Clear ${slotName(slot).toLowerCase()}`, danger: true, hide: !mine.length, fn: () => undoable(`Cleared ${esc(slotName(slot))}`, () => mine.forEach(e => del('entries', e.id)), () => mine.forEach(e => put('entries', e))) },
     { icon: 'trash', label: 'Delete meal', danger: true, hide: S.set.slots.length < 2, fn: () => delSlot(slot) }
   ]);
@@ -136,12 +135,14 @@ A.slotNameSave = el => {
   const inp = $('#sn-name', sheetById('slotName')?.el), name = inp?.value.trim(); if (!name) { shake(inp); toast('Give the meal a name'); return; }
   const s = S.set.slots.find(x => x.id === el.dataset.id);
   if (s) s.name = name; else S.set.slots.push({ id: 's-' + uid(), name });
-  saveSet(); closeSheet(sheetById('slotName'), true); render(); toast(s ? 'Meal renamed' : `Added ${esc(name)}`);
+  const ms = sheetById('meal'); if (ms && s && ms.slot === s.id) ms.title = name;
+  saveSet(); closeSheet(sheetById('slotName'), true); refreshAll(); toast(s ? 'Meal renamed' : `Added ${esc(name)}`);
 };
+function moveSlot(i, dir) { const a = S.set.slots, j = i + dir; if (!a[i] || !a[j]) return; [a[i], a[j]] = [a[j], a[i]]; saveSet(); refreshAll(); }
 // entries of a deleted meal stay and show under Other; Undo brings the meal back in its place
 function delSlot(id) {
   const i = S.set.slots.findIndex(x => x.id === id), s = S.set.slots[i]; if (!s || S.set.slots.length < 2) return;
-  const n = S.entries.filter(e => e.slot === s.id).length;
+  const n = S.entries.filter(e => e.slot === s.id).length, ms = sheetById('meal'); if (ms) closeSheet(ms, true);
   undoable(`Deleted ${esc(s.name)}${n ? `. Its ${n} entries show under Other` : ''}`, () => { S.set.slots.splice(i, 1); saveSet(); }, () => { S.set.slots.splice(i, 0, s); saveSet(); });
 }
 A.editEnt = el => {
@@ -166,6 +167,12 @@ A.saveBw = () => {
   put('weights', { date: d, kg, ts: d === today() ? Date.now() : (old?.ts || dparse(d).getTime() + 8 * 36e5) });
   i.blur(); render(); toast(`Weigh-in saved: ${fmtBw(kg)} ${bwU()}`);
 };
+// − / + start from the value shown, or the last weigh-in when the box is empty
+A.bwStep = el => {
+  const i = $('#bw-in'), base = num(i.value) || num(i.placeholder); if (!(base > 0)) return;
+  i.value = (base + 0.1 * +el.dataset.v).toFixed(1); A.saveBw();
+};
+C.bwCh = el => { const w = S.weights.find(x => x.date === selDate()), v = el.value.trim(); if (v && v !== (w ? fmtBw(w.kg) : '')) A.saveBw(); }; // typed, then left the box
 A.trainMenu = () => {
   const d = selDate(), set = v => { put('days', { ...(S.days[d] || {}), date: d, train: v }); render(); };
   menu('Targets for this day', [
@@ -174,4 +181,3 @@ A.trainMenu = () => {
     { icon: 'calendar', label: 'Rest day', fn: () => set(false) }
   ]);
 };
-A.goStreaks = el => { UI.tab = 'progress'; UI.prog.view = 'consistency'; UI.prog.mode = el.dataset.v; render(); window.scrollTo(0, 0); };

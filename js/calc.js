@@ -213,7 +213,7 @@ function summarize(w) {
   for (const it of w.items) { const ex = exMap().get(it.exId); for (const s of it.sets) if (isWork(s)) { sets++; vol += setVol(s, ex); } prs.push(...itemPRs(it, ex, w.start)); }
   return { dur: Math.max(0, Math.round((w.end - w.start) / 1000)), vol, sets, prs };
 }
-const wStats = w => `${plural(w.sum?.sets || 0, 'set')} · ${fmtVol(w.sum?.vol || 0)} · ${Math.round((w.sum?.dur || 0) / 60)} min`;
+const wStats = w => w.quick ? 'Gym day · no sets logged' : `${plural(w.sum?.sets || 0, 'set')} · ${fmtVol(w.sum?.vol || 0)} · ${Math.round((w.sum?.dur || 0) / 60)} min`;
 // "All target reps on all working sets last time" -> suggest the next loadable weight
 function progHint(it, ex) {
   if (!ex || ex.type !== 'wr') return null;

@@ -1,27 +1,26 @@
 'use strict';
 /* Fitness tracker · Workout: templates, live session, rest timer, exercise library, history sheets */
 
-VIEWS.workout = () => S.active ? sessionView() : workoutHome();
+VIEWS.workout = () => S.active ? sessionView() : `${demoNote()}${workoutHome()}`;
 
-// ---------- home ----------
+// ---------- home: everything on one page ----------
 function workoutHome() {
-  const { tpls, next, restToday } = tplOrder();
-  const recent = doneWorkouts().slice(0, 3), ws = wkStart(today()), n = weekCount(ws), g = S.set.weeklyGoal, tr = trainStreaks();
-  return `${demoNote()}<header class="top"><div><div class="cap">${n >= g ? 'Weekly goal reached' : `${g - n} to go this week`}</div><h1 class="h1">Workout</h1></div></header>
+  const { tpls, next, restToday } = tplOrder(), t = today();
+  const n = weekCount(wkStart(t)), g = S.set.weeklyGoal, tr = trainStreaks(), doneToday = workoutDates().has(t);
+  const others = tpls.filter(x => x !== next);
+  return `<header class="top"><div><h1 class="h1">Workout</h1><button class="sub num goal-b" data-a="goalOpen" aria-label="${n} of ${g} workouts this week. Change the weekly goal">${n} of ${g} this week ${ic('edit', 'xs')}</button></div><span class="streak-s">${ic('flame', 'xs fill')}<span class="num">${plural(tr.cur, 'week')}</span> streak</span></header>
   <section class="card glow hero-w" style="--g:${CLR.train}">
-    <div class="row between">${capLbl('This week', CLR.train, ic('target', 'xs'))}<span class="streak-s">${ic('flame', 'xs fill')}<span class="num">${plural(tr.cur, 'week')}</span> streak</span></div>
-    <div class="hw-n"><b class="num">${n}</b><span class="num">/${g}</span><small>${g === 1 ? 'workout' : 'workouts'}</small></div>
-    ${weekCols(d => workoutDates().has(d) ? 1 : 0, CLR.train, { cls: 'tall' })}
-    <button class="btn pri block lg mt16" data-a="startW">${ic('plus')}Start empty workout</button>
+    ${next ? `<div class="next first"><div class="grow"><div class="next-h">${restToday ? 'Hviledag i dag · neste' : 'Neste'}</div><div class="next-n">${esc(next.name)}</div></div><button class="icon-btn" data-a="tplMenu" data-id="${next.id}" aria-label="${esc(next.name)} options">${ic('more')}</button></div>
+      <details class="next-ex"><summary>${plural(next.items.length, 'exercise')} · ${plural(sum(next.items, x => x.sets), 'set')}</summary>${tplEx(next)}</details>
+      <button class="btn pri block" data-a="startW" data-id="${next.id}">${ic('play', 'sm')}Start ${esc(next.name)}</button>`
+    : `<button class="btn pri block" data-a="startW">${ic('play', 'sm')}Start workout</button>`}
+    <div class="row gap8 mt8">${next ? `<button class="btn grow" data-a="startW">${ic('plus', 'sm')}Empty</button>` : ''}<button class="btn grow" data-a="gymDay" ${doneToday ? 'disabled' : ''}>${ic('check', 'sm')}${doneToday ? 'Trained today' : 'Gym day'}</button></div>
   </section>
-  <div class="sec-h"><span class="h2">Templates</span><button class="chip" data-a="newTpl">${ic('plus', 'sm')}New</button></div>
-  ${restToday ? `<div class="rest-note">${ic('timer', 'sm')}<span>Hviledag i dag. Neste: <b>${esc(next.name)}</b></span></div>` : ''}
-  ${tpls.length ? tpls.map(t => tplCard(t, t === next)).join('') : `<div class="card empty-state">Save a routine like Push, Pull or Legs to start it in one tap.</div>`}
-  <div class="sec-h"><span class="h2">Rest timer</span></div>
-  ${restCard()}
-  <div class="sec-h"><span class="h2">Recent</span><button class="chip" data-a="goHistory">All history</button></div>
-  ${recent.length ? `<div class="card pad0">${recent.map(wRow).join('')}</div>` : '<div class="card empty-state">Finished workouts show up here.</div>'}
-  <div class="list mt12"><button class="li" data-a="exLib">${ic('list')}<span class="t">Exercise library<span class="d">${S.exercises.filter(e => !e.hidden).length} exercises · add your own</span></span>${ic('chevR', 'sm dim')}</button></div>`;
+  ${calCard()}
+  <div class="sec-h"><span class="h2">${next ? 'Other days' : 'Templates'}</span><button class="chip sm" data-a="newTpl">${ic('plus', 'sm')}New</button></div>
+  ${others.length ? `<div class="card pad0">${others.map(tplRow).join('')}</div>` : next ? '' : `<div class="card empty-state">Save a routine like Push, Pull or Legs to start it in one tap.</div>`}
+  <div class="list"><button class="li" data-a="restOpen">${ic('timer')}<span class="t">Rest timer<span class="d">${fmtClock(S.set.restDefault)} between sets</span></span>${ic('chevR', 'sm dim')}</button>
+    <button class="li" data-a="exLib">${ic('list')}<span class="t">Exercise library</span>${ic('chevR', 'sm dim')}</button></div>`;
 }
 // the plan's days in order, starting with the day after the last finished plan workout
 function tplOrder() {
@@ -32,26 +31,19 @@ function tplOrder() {
   const k = lastT ? (plan.indexOf(lastT) + 1) % plan.length : 0, rot = plan.slice(k).concat(plan.slice(0, k));
   return { tpls: rot.concat(other), next: rot[0], restToday: !!(lastT?.restAfter && lastW.date === addDays(today(), -1)) };
 }
-const tplCard = (t, isNext) => `<section class="card tpl${isNext ? ' next' : ''}"><div class="row"><div class="grow"><div class="t">${esc(t.name)}${isNext ? '<span class="tag next">Neste</span>' : ''}${t.seed ? '<span class="tag">Example</span>' : ''}${t.demo ? '<span class="tag">Sample</span>' : ''}</div>${t.note ? `<div class="muted xs">${esc(t.note)}</div>` : ''}</div><button class="icon-btn" data-a="tplMenu" data-id="${t.id}" aria-label="${esc(t.name)} options">${ic('more')}</button></div>
-  <div class="tpl-ex">${t.items.map(x => `<span>${mdot(muscleClr(exMap().get(x.exId)?.muscle))}${esc(exName(x.exId))}<b class="num">${x.sets}×${repTxt(x.reps, x.hi)}</b></span>`).join('') || '<span class="muted">No exercises</span>'}</div>
-  <button class="btn ${isNext || !t.plan ? 'pri' : ''} block mt12" data-a="startW" data-id="${t.id}">${ic('play', 'sm')}Start ${esc(t.name)}</button></section>`;
+const tplEx = t => `<div class="tpl-ex">${t.items.map(x => `<span>${mdot(muscleClr(exMap().get(x.exId)?.muscle))}${esc(exName(x.exId))}<b class="num">${x.sets}×${repTxt(x.reps, x.hi)}</b></span>`).join('') || '<span class="muted">No exercises</span>'}</div>`;
+// one line per template: tap it for its options, or the play button to start it
+const tplRow = t => `<div class="tplrow"><button class="tr-main" data-a="tplMenu" data-id="${t.id}"><span class="t">${esc(t.name)}${t.seed ? '<span class="tag">Example</span>' : ''}${t.demo ? '<span class="tag">Sample</span>' : ''}</span><span class="s">${plural(t.items.length, 'exercise')} · ${plural(sum(t.items, x => x.sets), 'set')}</span></button><button class="circ" data-a="startW" data-id="${t.id}" aria-label="Start ${esc(t.name)}">${ic('play', 'sm')}</button></div>`;
 const REST_PRESETS = [60, 90, 120, 150, 180, 240];
-const restTag = v => v % 60 === 0 ? `${v / 60} min` : `${fmtClock(v)}`;
-function restCard() {
-  const t = S.timer, run = t && !t.done, v = S.set.restDefault, left = run ? Math.max(0, Timer.left()) : v;
-  UI.after.push(() => {
-    fitFrame($('#rc-frame'), run ? left / t.dur : 1);
-    const on = $('.rest-card .chips .on'), row = on && on.parentElement; // keep the chosen preset in view on narrow phones
-    if (row && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
-  });
-  return `<section class="card rest-card">
-    <button class="rframe" data-a="restOpen" aria-label="Open rest timer">${frameSvg('rc-frame', 'orange', 22)}
-      <span class="rf-in"><span class="clbl" style="color:${CLR.rest}">${run ? 'Resting' : 'Default rest'}</span><span class="rest-time num" id="rc-time">${fmtClock(left)}</span></span>
-      <span class="rf-tag">${run ? esc(t.label || 'Rest') : restTag(v)}</span></button>
-    <div class="row mt12"><button class="circ" data-a="restDef" data-v="-15" aria-label="15 seconds less">${ic('minus')}</button><div class="chips flat grow">${REST_PRESETS.map(x => `<button class="chip sm ${x === v ? 'on' : ''}" data-a="restDefSet" data-v="${x}">${fmtClock(x)}</button>`).join('')}</div><button class="circ" data-a="restDef" data-v="15" aria-label="15 seconds more">${ic('plus')}</button></div>
-    ${run ? `<button class="btn block mt12" data-a="restOpen">${ic('timer', 'sm')}Open timer</button>` : `<button class="btn pri block mt12" data-a="restStart">${ic('play', 'sm')}Start ${fmtClock(v)}</button>`}
-    <div class="muted sm mt8">Starts by itself when you tick a set. Exercises can have their own rest: tap the clock on an exercise.</div></section>`;
+
+// ---------- gym day: counts for the week and the streak without logging any sets ----------
+function gymDay(d, tpl) {
+  if (!d || d > today()) return;
+  const ts = d === today() ? Date.now() : dparse(d).getTime() + 12 * 36e5;
+  const w = { id: 'w-' + uid(), date: d, start: ts, end: ts, name: tpl ? tpl.name : 'Gym day', tplId: tpl?.id || null, notes: '', items: [], quick: true, sum: { dur: 0, vol: 0, sets: 0, prs: [] } };
+  undoable(`Gym day saved${d === today() ? '' : ' · ' + dayLabel(d)}`, () => put('workouts', w), () => del('workouts', w.id));
 }
+A.gymDay = el => gymDay(el?.dataset?.v || today());
 
 // ---------- rest timer ----------
 const Timer = {
@@ -106,8 +98,7 @@ function tickTimerUI() {
   const t = S.timer; if (!t || t.done) return;
   const left = Math.max(0, Timer.left()), f = left / t.dur, s = fmtClock(left);
   for (const id of ['#rp-t', '#rr-t', '#sh-rest-t']) { const a = $(id); if (a && a.textContent !== s) a.textContent = s; }
-  setFrame($('#rp-frame'), f); setFrame($('#rc-frame'), f); setFrame($('#rr-frame'), f);
-  const c = $('#rc-time'); if (c && c.textContent !== s) c.textContent = s;
+  setFrame($('#rp-frame'), f); setFrame($('#rr-frame'), f);
   paintGauge($('#rs-g'), f);
   const b = $('#rs-t'); if (b && b.dataset.v !== s) { b.dataset.v = s; b.innerHTML = dotNum(s, { h: 50 }); }
 }
@@ -122,18 +113,18 @@ function openRest() {
         <div class="lbl mt16">${run ? 'Restart with' : 'Start a countdown'}</div>
         <div class="chips">${REST_PRESETS.map(x => `<button class="chip ${x === dur ? 'on' : ''}" data-a="restGo" data-v="${x}">${fmtClock(x)}</button>`).join('')}</div>
         <div class="row"><div class="grow">${unitIn('rest-cust', '', 'sec', { enter: 'restGoCustom', ph: 'Custom length', label: 'Custom rest in seconds' })}</div><button class="btn pri" data-a="restGoCustom">Start</button></div>
-        <div class="muted sm mt12">Default rest is ${fmtClock(S.set.restDefault)}. No notifications: the timer beeps or vibrates only while the app is open.</div>`;
+        <label class="fld mt12"><span>Default rest between sets</span>${unitIn('rest-def', S.set.restDefault, 'sec', { on: 'setNum', attrs: 'data-k="restDefault" data-min="5" data-max="3600"', label: 'Default rest in seconds' })}</label>
+        <div class="muted sm mt8">No notifications: the timer beeps or vibrates only while the app is open.</div>`;
     }
   });
 }
 A.restOpen = () => openRest();
-A.restStart = () => Timer.start(S.set.restDefault);
+// the weekly goal sets what counts toward the training streak
+A.goalOpen = () => openSheet({ id: 'goal', live: true, title: 'Weekly goal', render: () => `<div class="li-in" style="border:0;margin:0"><span class="grow">Workouts a week<span class="d">A week that reaches it keeps your streak going</span></span><div class="stepper"><button class="circ" data-a="goalAdj" data-v="-1" aria-label="Fewer" ${S.set.weeklyGoal <= 1 ? 'disabled' : ''}>${ic('minus', 'sm')}</button><b class="num">${S.set.weeklyGoal}</b><button class="circ" data-a="goalAdj" data-v="1" aria-label="More" ${S.set.weeklyGoal >= 7 ? 'disabled' : ''}>${ic('plus', 'sm')}</button></div></div>` });
 A.restGo = el => Timer.start(+el.dataset.v);
 A.restGoCustom = () => { const v = Math.round(num($('#rest-cust')?.value)); if (!(v >= 5 && v <= 3600)) { shake($('#rest-cust')); toast('Enter 5 to 3600 seconds'); return; } Timer.start(v); };
 A.restAdd = el => Timer.add(+el.dataset.v);
 A.restStop = () => Timer.stop();
-A.restDef = el => { S.set.restDefault = clamp(S.set.restDefault + +el.dataset.v, 15, 3600); saveSet(); render(); };
-A.restDefSet = el => { S.set.restDefault = +el.dataset.v; saveSet(); render(); };
 
 // ---------- live session ----------
 // h: short column name (aria, sheets); l: label above the stepper in the open set
@@ -190,12 +181,15 @@ A.startW = el => {
 const actIdx = it => (it.act != null && it.act < it.sets.length) ? it.act : it.sets.findIndex(s => !s.done);
 // the exercise you are on: the one you last touched while it still has an open set, else the first with sets left
 function curIdx(w) {
-  if (w.cur != null && w.items[w.cur] && actIdx(w.items[w.cur]) >= 0) return w.cur;
-  return w.items.findIndex(it => it.sets.some(s => !s.done));
+  const ok = it => it && !it.skip && (actIdx(it) >= 0 || !it.sets.length);
+  if (w.cur != null && ok(w.items[w.cur])) return w.cur;
+  return w.items.findIndex(it => !it.skip && it.sets.some(s => !s.done));
 }
 const restChip = () => { const t = S.timer; return t ? `<button class="sh-rest ${t.done ? 'done' : ''}" id="sh-rest" data-a="restJump" aria-label="Rest timer">${ic('timer', 'xs')}<span id="sh-rest-t" class="num">${t.done ? 'Go' : fmtClock(Math.max(0, Timer.left()))}</span></button>` : ''; };
+// sets that still count: a skipped exercise keeps only what was already logged
+const liveSets = it => it.skip ? it.sets.filter(s => s.done) : it.sets;
 function sessionView() {
-  const w = S.active, all = sum(w.items, it => it.sets.length), done = sum(w.items, it => it.sets.filter(s => s.done).length), cur = curIdx(w);
+  const w = S.active, all = sum(w.items, it => liveSets(it).length), done = sum(w.items, it => it.sets.filter(s => s.done).length), cur = curIdx(w);
   UI.after.push(fitRest);
   return `<div class="sess-top"><div class="grow"><input id="w-name" class="sess-name" value="${esc(w.name)}" data-on="wName" aria-label="Workout name" autocomplete="off" enterkeyhint="done">
       <div class="sess-meta num">${w.editOf ? `Editing ${fmtD(w.date)}` : `<i class="live-dot"></i><span data-elapsed>${fmtClock((Date.now() - w.start) / 1000)}</span>`}<span class="muted"> · ${done}/${all} sets</span>${restChip()}</div></div>
@@ -204,8 +198,8 @@ function sessionView() {
   ${w.items.map((it, i) => itemCard(it, i, i === cur)).join('')}
   ${w.items.length ? '' : `<div class="card empty-state">Add your first exercise.</div>`}
   <button class="btn block lg" data-a="addExW">${ic('plus')}Add exercise</button>
-  <label class="fld mt16"><span>Workout notes</span><textarea id="w-notes" class="in" data-on="wNotes" rows="2" placeholder="How did it feel?">${esc(w.notes || '')}</textarea></label>
-  <button class="btn block ghost" data-a="discardW">${ic('trash', 'sm')}${w.editOf ? 'Discard changes' : 'Discard workout'}</button>`;
+  ${w.notes || w.showNotes ? `<label class="fld mt16"><span>Workout notes</span><textarea id="w-notes" class="in" data-on="wNotes" rows="2" placeholder="How did it feel?">${esc(w.notes || '')}</textarea></label>` : ''}
+  <div class="row center gap8 mt8">${w.notes || w.showNotes ? '' : `<button class="btn ghost" data-a="wNote">${ic('note', 'sm')}Note</button>`}<button class="btn ghost" data-a="discardW">${ic('trash', 'sm')}${w.editOf ? 'Discard changes' : 'Discard'}</button></div>`;
 }
 // a set you are not on: one line, tap it to open it, tap the circle to log it as shown
 function setRow(i, j, s, lab, ex) {
@@ -243,28 +237,54 @@ function patchRest() { // timer changed while you type: update the rest parts in
   if (h) { if (S.timer) h.outerHTML = restChip(); else h.remove(); } else if (S.timer && m) m.insertAdjacentHTML('beforeend', restChip());
   fitRest();
 }
+// only the exercise you are on is open; the others are one line each, tap one to open it
 function itemCard(it, i, isCur) {
-  const ex = exMap().get(it.exId) || { name: it.name, type: 'wr', muscle: '' };
-  const prev = prevSets(it.exId), hint = progHint(it, ex), act = isCur ? actIdx(it) : -1, c = muscleClr(ex.muscle), hist = exMap().has(it.exId) ? exSeries(it.exId, defM(ex)).slice(-8) : [];
-  const nN = it.sets.filter(s => s.k === 'n').length, allDone = it.sets.length > 0 && it.sets.every(s => s.done);
+  const ex = exMap().get(it.exId) || { name: it.name, type: 'wr', muscle: '' }, c = muscleClr(ex.muscle);
+  const nDone = it.sets.filter(s => s.done).length, allDone = it.sets.length > 0 && nDone === it.sets.length;
+  const goal = it.tSets ? `${it.tSets} × ${repTxt(it.tReps, it.tHi) || '–'}` : plural(it.sets.length, 'set');
+  const restHere = S.timer?.setAt && it.sets.some(s => s.done && s.at === S.timer.setAt) ? restRow() : '';
+  if (it.skip) return `<section class="card ex mini skip" id="it-${i}" style="--c:${c}"><div class="ex-mini"><span class="grow"><span class="t">${esc(ex.name)}</span><span class="s">Skipped${nDone ? ` · ${plural(nDone, 'set')} logged` : ''}</span></span><button class="chip sm" data-a="unskipEx" data-it="${i}">Undo skip</button></div>${restHere}</section>`;
+  if (!isCur) {
+    const sub = allDone ? it.sets.map(s => prevTxt(s, ex.type)).join(' · ') : nDone ? `${nDone} of ${plural(it.sets.length, 'set')} done` : goal;
+    return `<section class="card ex mini ${allDone ? 'fin' : ''}" id="it-${i}" style="--c:${c}"><button class="ex-mini" data-a="exOpen" data-it="${i}" aria-label="${esc(ex.name)}, ${esc(sub)}. Tap to open">${mdot(c)}<span class="grow"><span class="t">${esc(ex.name)}</span><span class="s num">${esc(sub)}</span></span>${allDone ? `<span class="ex-done">${ic('check', 'xs')}Done</span>` : ic('chevD', 'sm dim')}</button>${restHere}</section>`;
+  }
+  const prev = prevSets(it.exId), hint = progHint(it, ex), act = actIdx(it), nN = it.sets.filter(s => s.k === 'n').length;
   let rows = '', wn = 0;
   it.sets.forEach((s, j) => {
     const lab = s.k === 'w' ? 'W' : s.k === 'd' ? 'D' : String(++wn), title = s.k === 'w' ? 'Warm-up' : s.k === 'd' ? 'Drop set' : `Set ${wn} of ${nN}`;
     rows += j === act ? activeSet(it, i, j, s, lab, title, ex, prev[j]) : setRow(i, j, s, lab, ex);
     if (s.done && S.timer?.setAt && s.at === S.timer.setAt) rows += restRow();
   });
-  return `<section class="card ex ${isCur ? 'cur' : ''} ${allDone ? 'fin' : ''}" id="it-${i}" style="--c:${c}">
-    <div class="ex-h"><button class="ex-n" data-a="exDetail" data-id="${it.exId}"><span class="ex-m">${mdot(c)}${esc(ex.muscle || 'Exercise')}${it.tSets ? ` · goal ${it.tSets}${it.tReps ? ` × ${repTxt(it.tReps, it.tHi)}` : ' sets'}` : ''}</span><span class="t">${esc(ex.name)}</span>${it.cue ? `<span class="ex-cue">${esc(it.cue)}</span>` : ''}</button>
-      ${allDone ? `<span class="ex-done">${ic('check', 'xs')}Done</span>` : hist.length > 1 ? `<span class="ex-sp" aria-hidden="true">${spark(hist, { color: c, w: 64, h: 28, dots: false, pad: 4 })}</span>` : ''}
+  return `<section class="card ex cur ${allDone ? 'fin' : ''}" id="it-${i}" style="--c:${c}">
+    <div class="ex-h"><button class="ex-n" data-a="exDetail" data-id="${it.exId}"><span class="ex-m">${mdot(c)}${esc(ex.muscle || 'Exercise')}${it.tSets ? ` · ${goal}` : ''}</span><span class="t">${esc(ex.name)}</span>${it.cue ? `<span class="ex-cue">${esc(it.cue)}</span>` : ''}</button>
       <button class="chip sm" data-a="itRest" data-it="${i}" aria-label="Rest between sets ${fmtClock(it.rest)}. Tap to change">${ic('timer', 'xs')}${fmtClock(it.rest)}</button>
       <button class="icon-btn" data-a="itMenu" data-it="${i}" aria-label="${esc(ex.name)} options">${ic('more')}</button></div>
-    ${hint && !allDone ? `<div class="hint">${ic('up', 'xs')}<span class="grow">${hint.range ? 'You reached the top of the range last time' : 'You hit every rep last time'}. Try <b>${fmtLift(hint.kg)} ${liftU()}</b></span><button class="chip sm on" data-a="applyHint" data-it="${i}">Use</button></div>` : ''}
+    ${hint && !allDone ? `<div class="hint">${ic('up', 'xs')}<span class="grow">${hint.range ? 'Top of the range last time' : 'Every rep last time'}. Try <b>${fmtLift(hint.kg)} ${liftU()}</b></span><button class="chip sm on" data-a="applyHint" data-it="${i}">Use</button></div>` : ''}
     <div class="sets">${rows}</div>
-    <div class="ex-f"><button class="link" data-a="addSet" data-it="${i}">${ic('plus', 'xs')}Add set</button>${it.sets.length ? `<button class="link" data-a="delSet" data-it="${i}">${ic('minus', 'xs')}Remove set</button>` : ''}${!it.notes && !it.showNote ? `<button class="link" data-a="itNote" data-it="${i}">${ic('note', 'xs')}Note</button>` : ''}</div>
+    <div class="ex-f"><button class="link" data-a="addSet" data-it="${i}">${ic('plus', 'xs')}Set</button>${it.sets.length ? `<button class="link" data-a="delSet" data-it="${i}">${ic('minus', 'xs')}Set</button>` : ''}<span class="grow"></span>${allDone ? '' : `<button class="link skip-l" data-a="skipEx" data-it="${i}">Skip exercise${ic('chevR', 'xs')}</button>`}</div>
     ${it.notes || it.showNote ? `<textarea id="nt-${i}" class="in sm" rows="2" data-on="itNotes" data-it="${i}" placeholder="Note for ${esc(ex.name)}">${esc(it.notes || '')}</textarea>` : ''}
   </section>`;
 }
 const itemAt = el => S.active?.items[+el.dataset.it];
+A.exOpen = el => {
+  const w = S.active, i = +el.dataset.it, it = w?.items[i]; if (!it) return;
+  let j = it.sets.findIndex(s => !s.done); if (j < 0) j = it.sets.length - 1;
+  it.act = j; w.cur = i; saveActive(); render();
+  $(`#it-${i}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+};
+// skip: the exercise closes and the next one opens; sets already logged are kept, the rest are not saved
+A.skipEx = el => {
+  const w = S.active, i = +el.dataset.it, it = w?.items[i]; if (!it || it.skip) return;
+  const cur = w.cur;
+  undoable(`Skipped ${esc(exName(it.exId))}`, () => { it.skip = true; if (w.cur === i) w.cur = null; saveActive(true); }, () => { if (S.active === w) { it.skip = false; w.cur = cur; saveActive(true); } });
+  setTimeout(() => $('.ex.cur')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30);
+};
+A.unskipEx = el => {
+  const w = S.active, i = +el.dataset.it, it = w?.items[i]; if (!it) return;
+  it.skip = false; it.act = null; w.cur = i; saveActive(true); render();
+  $(`#it-${i}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+};
+A.wNote = () => { S.active.showNotes = true; render(); $('#w-notes')?.focus(); };
 const showOpenSet = () => { const a = $('.sset'); if (!a) return; const r = a.getBoundingClientRect(); if (r.top < 110 || r.bottom > innerHeight - 80) a.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
 I.wName = el => { S.active.name = el.value; saveActive(); };
 I.wNotes = el => { S.active.notes = el.value; saveActive(); };
@@ -327,7 +347,6 @@ A.step = el => {
   saveActive();
 };
 A.applyHint = el => { const it = itemAt(el), ex = exMap().get(it.exId), h = progHint(it, ex); if (!h) return; for (const s of it.sets) if (s.k === 'n' && !s.done) s.kg = h.kg; saveActive(); render(); toast(`${esc(ex.name)}: ${fmtLift(h.kg)} ${liftU()}`); };
-A.itNote = el => { const it = itemAt(el); it.showNote = true; render(); $(`#nt-${el.dataset.it}`)?.focus(); };
 A.itRest = el => {
   const it = itemAt(el), ex = exMap().get(it.exId);
   const s = openSheet({
@@ -359,6 +378,7 @@ A.itMenu = el => {
     { icon: 'note', label: it.notes || it.showNote ? 'Edit note' : 'Add note', fn: () => { it.showNote = true; render(); $(`#nt-${i}`)?.focus(); } },
     { icon: 'repeat', label: 'Replace exercise', fn: () => openExPicker(id => { w.items[i] = makeItem(id, it.tSets, it.tReps, it.tHi); saveActive(true); render(); }, 'Replace with') },
     { icon: 'trophy', label: 'History & PRs', fn: () => openExDetail(it.exId) },
+    { icon: 'chevR', label: 'Skip exercise', hide: it.skip || (it.sets.length > 0 && it.sets.every(s => s.done)), fn: () => A.skipEx({ dataset: { it: i } }) },
     { icon: 'trash', label: 'Remove exercise', danger: true, fn: () => undoable(`Removed ${esc(exName(it.exId))}`, () => { w.items.splice(w.items.indexOf(it), 1); saveActive(true); }, () => { if (S.active === w) { w.items.splice(i, 0, it); saveActive(true); } }) }
   ]);
 };
@@ -368,14 +388,15 @@ A.addExW = () => openExPicker(id => {
 });
 A.finishW = async () => {
   const w = S.active; if (!w) return;
-  const done = sum(w.items, it => it.sets.filter(s => s.done).length), undone = sum(w.items, it => it.sets.filter(s => !s.done).length);
+  const done = sum(w.items, it => it.sets.filter(s => s.done).length), undone = sum(w.items, it => it.skip ? 0 : it.sets.filter(s => !s.done).length);
   if (!done) { if (await ask({ title: 'No sets ticked', text: 'Tick at least one set to save this workout, or discard it.', ok: w.editOf ? 'Discard changes' : 'Discard workout', danger: true })) discardNow(); return; }
   if (undone && !(await ask({ title: w.editOf ? 'Save changes?' : 'Finish workout?', text: `${plural(undone, 'unticked set')} will not be saved.`, ok: w.editOf ? 'Save' : 'Finish' }))) return;
-  const fin = clone(w);
-  fin.items = fin.items.map(it => { delete it.act; delete it.showNote; return { ...it, sets: it.sets.filter(s => s.done) }; }).filter(it => it.sets.length);
+  const fin = clone(w); delete fin.showNotes; delete fin.cur;
+  fin.items = fin.items.map(it => { delete it.act; delete it.showNote; delete it.skip; return { ...it, sets: it.sets.filter(s => s.done) }; }).filter(it => it.sets.length);
   if (fin.editOf) { fin.id = fin.editOf; delete fin.editOf; } else fin.end = Date.now();
   fin.sum = summarize(fin);
   put('workouts', fin);
+  for (const q of S.workouts.filter(x => x.quick && x.date === fin.date)) del('workouts', q.id); // a real workout replaces a gym-day check-in
   S.active = null; putKV('active', null); clearTimeout(saveAT); if (!w.editOf) Timer.stop(); wake(false);
   render(); window.scrollTo(0, 0); showSummary(fin, !!w.editOf);
 };
@@ -406,6 +427,10 @@ A.saveAsTpl = el => {
 A.openW = el => openWorkout(el.dataset.id);
 function openWorkout(id) {
   const w = S.workouts.find(x => x.id === id); if (!w) return;
+  if (w.quick) return openSheet({ // a gym-day check-in: nothing to show but the day
+    id: 'wd', title: w.name, render: () => `<div class="card glow sum-hero" style="--g:${CLR.train}">${capLbl('Gym day', CLR.train, ic('check', 'xs'))}<div class="sum-name">${esc(w.name)}</div><div class="muted sm">${longDate(w.date)} · counted for the week and the streak, no sets logged</div></div>
+      <div class="stack mt12"><button class="btn danger" data-a="delW" data-id="${w.id}">${ic('trash', 'sm')}Remove gym day</button></div>`
+  });
   openSheet({
     id: 'wd', full: true, title: w.name, render: () => `${sumHero(w, 'Workout')}
       <div class="sum-grid">${tile('Volume', fmtVol(w.sum.vol))}${tile('Sets', w.sum.sets)}${tile('Exercises', w.items.length)}${tile('PRs', prCount(w), prCount(w) ? CLR.gold : '')}</div>
@@ -433,7 +458,6 @@ A.delW = el => {
   closeSheet(sheetById('wd'), true);
   undoable(`Deleted ${esc(w.name)}, ${fmtD(w.date)}`, () => del('workouts', w.id), () => put('workouts', w));
 };
-A.goHistory = () => { UI.tab = 'progress'; UI.prog.view = 'history'; render(); window.scrollTo(0, 0); };
 
 // ---------- exercise picker, library and editor ----------
 let EXP = null;
@@ -573,8 +597,7 @@ function exDetailBody(ex) {
   const m = EXD.m, M = EXM[m], all = exSeries(ex.id, m), from = rangeStart(EXD.r), pts = all.filter(p => p.x >= dnum(from));
   const last = all[all.length - 1], vs = all.map(p => p.v), best = M.low ? Math.min(...vs) : Math.max(...vs), bp = all.find(p => p.v === best);
   const sh = mShow(m, last.v), bsh = mShow(m, best), d = pts.length > 1 ? last.v - pts[0].v : null;
-  const pv = pts.map(p => p.v), lo = pv.length ? Math.min(...pv) : 0, hi = pv.length ? Math.max(...pv) : 0;
-  const b = exBests(ex.id), reps = [...b.reps.entries()].filter(([k]) => k > 0).sort((a, z) => z[0] - a[0]).slice(0, 8);
+  const b = exBests(ex.id);
   const tiles = ex.type === 'wr' ? tile('Heaviest', `${fmtLift(b.kg)}<small> ${u}</small>`) + tile('Best est. 1RM', `${fmtLift(b.e1)}<small> ${u}</small>`) + tile('Best session volume', fmtVol(b.vol)) + tile('Sessions', b.n)
     : ex.type === 'bw' ? tile('Most reps', b.maxReps) + tile('Most added', `${fmtLift(b.kg)}<small> ${u}</small>`) + tile('Sessions', b.n) + tile('Best volume', fmtVol(b.vol))
       : ex.type === 'time' ? tile('Longest', fmtClock(b.sec)) + tile('Sessions', b.n) : tile('Longest', `${nstr(b.km, 2)}<small> km</small>`) + tile('Sessions', b.n);
@@ -586,10 +609,8 @@ function exDetailBody(ex) {
       <div class="muted sm">Latest ${fmtD(last.w.date)} · best ${bsh.n}${bsh.u ? ' ' + bsh.u : ''} on ${fmtD(bp.w.date)}${d != null ? ` · change over ${EXD.r === 'all' ? 'all time' : 'the last ' + rlab}` : ''}</div>
       <div class="chart" id="exd-ch" style="height:220px;margin-top:10px"></div>
       ${seg('exdR', [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']], EXD.r, 'sm')}
-      ${pts.length > 1 ? `<div class="mt16">${rangeBand(lo, hi, last.v >= lo && last.v <= hi ? last.v : pts[pts.length - 1].v, { color: c, fmt: v => mShow(m, v).n, mid: `${M.l}, ${plural(pts.length, 'session')}` })}</div>` : ''}
     </section>
     <div class="sum-grid">${tiles}</div>
-    ${reps.length > 1 && ex.type === 'wr' ? `<div class="card"><div class="h3" style="margin-bottom:6px">Most reps at each weight</div><div class="tbl-wrap"><table><thead><tr><th>Weight</th><th>Best reps</th><th>Est. 1RM</th></tr></thead><tbody>${reps.map(([k, r]) => `<tr><td>${fmtLift(k / 100)} ${u}</td><td>${r}</td><td>${fmtLift(e1rm(k / 100, r))} ${u}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="sec-h"><span class="h2">All sets</span><span class="muted sm">${plural(h.length, 'session')}</span></div>
     <div class="card pad0">${h.map(({ w, sets }) => `<div class="wrow" style="align-items:flex-start"><span class="wd"><small>${DOW[dow(w.date)].toUpperCase()}</small><b>${+w.date.slice(8)}</b></span><span class="grow"><span class="s">${fmtD(w.date)} · ${esc(w.name)}</span><span class="setchips">${sets.map(s => `<span class="${s.k === 'w' ? 'w' : ''} ${s.pr ? 'pr' : ''}">${s.k === 'w' ? 'W ' : s.k === 'd' ? 'D ' : ''}${prevTxt(s, ex.type)}</span>`).join('')}</span></span></div>`).join('')}</div>
     <button class="btn block mt12" data-a="exEdit" data-id="${ex.id}">${ic('edit', 'sm')}Edit exercise</button>`;
@@ -602,6 +623,7 @@ A.tplMenu = el => {
   const t = S.templates.find(x => x.id === el.dataset.id); if (!t) return;
   menu(t.name, [
     { icon: 'play', label: 'Start', fn: () => A.startW({ dataset: { id: t.id } }) },
+    { icon: 'check', label: 'Mark done today, no sets', hide: workoutDates().has(today()), fn: () => gymDay(today(), t) },
     { icon: 'edit', label: 'Edit', fn: () => openTplEd(t) },
     { icon: 'copy', label: 'Duplicate', fn: () => { const c = { ...clone(t), id: 't-' + uid(), name: t.name + ' copy', seed: undefined, demo: undefined, lastUsed: 0 }; put('templates', c); render(); toast('Template duplicated'); } },
     { icon: 'trash', label: 'Delete', danger: true, fn: () => undoable(`Deleted ${esc(t.name)}`, () => del('templates', t.id), () => put('templates', t)) }

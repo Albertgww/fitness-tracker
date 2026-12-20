@@ -1,11 +1,5 @@
 'use strict';
-/* Fitness tracker · Food: library, search, logging sheets, food and meal editors */
-
-VIEWS.food = () => `${banner()}<header class="top"><div><h1 class="h1">Food</h1><div class="sub">Tap a food to log it to ${esc(dayLabel(selDate()).toLowerCase() === 'today' ? 'today' : dayLabel(selDate()))}</div></div><button class="circ add" data-a="newFood" aria-label="New food">${ic('plus')}</button></header>
-  <div class="search"><input id="food-q" class="in" type="search" placeholder="Search foods" value="${esc(UI.food.q)}" data-on="foodQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods">${ic('search', 'sm')}</div>
-  ${seg('foodSeg', [['all', 'All'], ['fav', 'Favorites'], ['meals', 'Meals']], UI.food.seg)}
-  <div class="chips mt12"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button><button class="chip" data-a="quickAdd">${ic('zap', 'sm')}Quick add</button><button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button><button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button></div>
-  <div id="food-list">${foodList(UI.food.q, UI.food.seg, 'log')}</div>`;
+/* Fitness tracker · Food: the picker (search, favorites, meals), logging sheets, food and meal editors */
 
 function srvLabel(f) {
   if (f.kind === 'recipe') return f.portions > 1 ? `1 portion (${fmtG(f.serving)})` : `whole (${fmtG(f.serving)})`;
@@ -15,7 +9,7 @@ function srvLabel(f) {
 // plural for serving names: 2 eggs, 2 slices, but 2 tbsp
 const srvPl = (n, name) => n <= 1 || /s$|(^|\s)(tbsp|tsp|whole|ml|oz|g)$/i.test(name) ? name : name + 's';
 const srvShort = f => f.kind === 'recipe' ? (f.portions > 1 ? 'portion' : 'whole') : (f.servingName || 'serving');
-const foodItem = (f, ctx) => `<div class="fi"><button class="main" data-a="pickFood" data-id="${f.id}" data-ctx="${ctx}"><span class="t">${esc(f.name)}${f.kind === 'recipe' ? '<span class="tag">Meal</span>' : ''}${f.seed ? '<span class="tag">Example</span>' : ''}</span><span class="s num">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal · P ${r0(f.p)} C ${r0(f.c)} F ${r0(f.fat)}</span>${macroSplit(f.p, f.c, f.fat)}</button><button class="star ${f.fav ? 'on' : ''}" data-a="favFood" data-id="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${!!f.fav}">${ic('star', f.fav ? 'fill' : '')}</button></div>`;
+const foodItem = (f, ctx) => `<div class="fi"><button class="main" data-a="pickFood" data-id="${f.id}" data-ctx="${ctx}"><span class="t">${esc(f.name)}${f.kind === 'recipe' ? '<span class="tag">Meal</span>' : ''}${f.seed ? '<span class="tag">Example</span>' : ''}</span><span class="s num">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal · P ${r0(f.p)} C ${r0(f.c)} F ${r0(f.fat)}</span></button><button class="star ${f.fav ? 'on' : ''}" data-a="favFood" data-id="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${!!f.fav}">${ic('star', f.fav ? 'fill' : '')}</button></div>`;
 function foodList(q, segv, ctx) {
   let fs = S.foods.filter(f => !f.hidden);
   if (ctx === 'ing') fs = fs.filter(f => f.kind !== 'recipe');
@@ -32,8 +26,6 @@ function foodList(q, segv, ctx) {
   return [['Recent', recent], ['Favorites', favs], ['All foods', rest]].filter(x => x[1].length)
     .map(([h, l]) => `<div class="sec-h" style="margin-top:18px"><span class="cap">${h}</span></div><div class="card list-card">${l.map(f => foodItem(f, ctx)).join('')}</div>`).join('');
 }
-I.foodQ = el => { UI.food.q = el.value; $('#food-list').innerHTML = foodList(UI.food.q, UI.food.seg, 'log'); };
-A.foodSeg = el => { UI.food.seg = el.dataset.v; render(); };
 A.favFood = el => {
   const f = foodMap().get(el.dataset.id); if (!f) return;
   put('foods', { ...f, fav: !f.fav });
@@ -51,14 +43,16 @@ A.pickFood = el => {
 function openPicker(o) {
   const ctx = o.ing ? 'ing' : 'pick';
   openSheet({
-    id: 'picker', full: true, title: o.ing ? 'Add ingredient' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', ...o },
+    id: 'picker', full: true, title: o.ing ? 'Add ingredient' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', seg: 'all', ...o },
     render: s => `<div class="search"><input id="pk-q" class="in" type="search" placeholder="Search foods" data-on="pickQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods" value="${esc(s.P.q)}">${ic('search', 'sm')}</div>
-      <div class="chips"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button>${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button></div>
-      <div id="pk-list">${foodList(s.P.q, 'all', ctx)}</div>`,
+      <div class="chips"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button>${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button>${o.ing ? '' : `<button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button>`}</div>
+      ${o.ing ? '' : seg('pickSeg', [['all', 'All'], ['fav', 'Favorites'], ['meals', 'Meals']], s.P.seg, 'sm')}
+      <div id="pk-list" class="mt8">${foodList(s.P.q, s.P.seg, ctx)}</div>`,
     focus: finePointer() ? '#pk-q' : null
   });
 }
-I.pickQ = el => { const s = sheetById('picker'); if (!s) return; s.P.q = el.value; $('#pk-list').innerHTML = foodList(el.value, 'all', s.P.ing ? 'ing' : 'pick'); };
+I.pickQ = el => { const s = sheetById('picker'); if (!s) return; s.P.q = el.value; $('#pk-list').innerHTML = foodList(el.value, s.P.seg, s.P.ing ? 'ing' : 'pick'); };
+A.pickSeg = el => { const s = sheetById('picker'); if (!s) return; s.P.seg = el.dataset.v; refreshSheet('picker'); };
 
 // ---------- amount sheet: log, edit an entry, or add an ingredient ----------
 let AM = null;
@@ -111,7 +105,7 @@ A.amSave = () => {
   if (AM.entry) {
     const old = AM.entry, n = makeEntry(f, AM.amt, AM.mode, old.date, AM.slot);
     put('entries', { ...old, ...n, id: old.id, ts: old.ts, foodId: old.foodId, name: old.name });
-    closeSheet(sheetById('amount'), true); render(); toast('Entry updated'); return;
+    closeSheet(sheetById('amount'), true); refreshAll(); toast('Entry updated'); return;
   }
   const e = makeEntry(f, AM.amt, AM.mode, AM.date, AM.slot);
   if (f.id) put('foods', { ...f, last: Date.now(), lastAmt: AM.amt, lastMode: AM.mode, used: (f.used || 0) + 1 });
@@ -153,7 +147,7 @@ A.qaSave = () => {
   const name = $('#qa-name').value.trim() || 'Quick add';
   const rec = { id: QA.entry?.id || uid(), date: QA.date, slot: QA.slot, foodId: null, name, amt: 1, mode: 'quick', kcal: r1(v.kcal), p: r1(v.p), c: r1(v.c), fat: r1(v.fat), fib: 0, ts: QA.entry?.ts || Date.now() };
   closeSheet(sheetById('quick'), true); closeSheet(sheetById('picker'), true);
-  if (QA.entry) { put('entries', rec); render(); toast('Entry updated'); }
+  if (QA.entry) { put('entries', rec); refreshAll(); toast('Entry updated'); }
   else undoable(`Added ${Math.round(rec.kcal)} kcal to ${esc(slotName(rec.slot))}`, () => put('entries', rec), () => del('entries', rec.id));
 };
 A.amDelQ = () => { const e = QA.entry; closeSheet(sheetById('quick'), true); undoable(`Deleted ${esc(e.name)}`, () => del('entries', e.id), () => put('entries', e)); };

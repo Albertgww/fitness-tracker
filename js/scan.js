@@ -137,7 +137,7 @@ function offToFood(p, code) {
 }
 
 // ---------- scan to log ----------
-// from the Food tab, the Add-to-meal picker or a meal's ingredient picker; ends in the amount sheet
+// from Macros (Scan), the Add-to-meal picker or a meal's ingredient picker; ends in the amount sheet
 A.scanFood = () => openScan(foodFromCode);
 async function foodFromCode(code) {
   const pk = sheetById('picker'), ing = pk?.P.ing;

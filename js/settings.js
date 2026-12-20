@@ -1,5 +1,5 @@
 'use strict';
-/* Fitness tracker · Settings: units, macro targets, consistency, training, meal slots, data */
+/* Fitness tracker · Settings: units and weight steps, macro targets, more options, data */
 
 const MODES = [['perkg', 'Bodyweight'], ['g', 'Grams'], ['pct', '% of kcal'], ['rem', 'Remainder']];
 const fmtPb = v => { const x = rnd(v, 2); return x.toFixed(Math.abs(x * 10 - Math.round(x * 10)) < 1e-6 ? 1 : 2); };
@@ -9,39 +9,32 @@ function commitCfg(cfg) {
   if (last.from === t) last.cfg = cfg; else h.push({ from: t, cfg });
   saveSet();
 }
-VIEWS.settings = () => `<header class="top"><h1 class="h1">Settings</h1></header>
+VIEWS.settings = () => {
+  return `<header class="top"><h1 class="h1">Settings</h1></header>
   <div class="sec-h"><span class="h2">Units</span></div>
   <section class="card">
     <div class="lbl">${S.set.splitUnits ? 'Bodyweight' : 'Bodyweight and lifting'}</div>${seg('setBwU', [['kg', 'kg'], ['lb', 'lb']], S.set.bwUnit)}
     <div class="li-in"><span class="grow">Separate unit for gym weights<span class="d">For example bodyweight in kg, plates in lb</span></span>${sw('sw-split', S.set.splitUnits, 'splitUnits')}</div>
     ${S.set.splitUnits ? `<div class="lbl">Lifting</div>${seg('setLiftU', [['kg', 'kg'], ['lb', 'lb']], S.set.liftUnit)}` : ''}
     <div class="lbl mt12">Food amounts</div>${seg('setFoodU', [['g', 'grams'], ['oz', 'ounces']], S.set.foodUnit)}
-    <div class="muted sm mt12">Energy is always kcal. Everything is stored in kg and grams, so switching units never changes your history.</div>
+    <div class="lbl mt12">Weight added per step on a set</div>
+    <div class="f2"><label class="fld"><span>In kg</span>${unitIn('s-stepkg', S.set.stepKg, 'kg', { dec: 1, on: 'setNum', attrs: 'data-k="stepKg" data-min="0.1" data-max="50"', label: 'Weight step in kg' })}</label>
+      <label class="fld"><span>In lb</span>${unitIn('s-steplb', S.set.stepLb, 'lb', { dec: 1, on: 'setNum', attrs: 'data-k="stepLb" data-min="0.1" data-max="100"', label: 'Weight step in lb' })}</label></div>
+    <div class="muted xs mt8">Type any step, like 2,5 or 1,25. The − and + buttons on a set use the one for your gym unit.</div>
   </section>
   <div class="sec-h"><span class="h2">Daily targets</span></div>
   ${targetsCard()}
-  <div class="sec-h"><span class="h2">Consistency</span></div>
-  <section class="card">
-    <div class="li-in" style="border:0;margin:0"><span class="grow">Weekly workout goal<span class="d">Sets the calendar check and the training streak</span></span><div class="stepper"><button class="circ" data-a="goalAdj" data-v="-1" aria-label="Fewer">${ic('minus', 'sm')}</button><b class="num">${S.set.weeklyGoal}</b><button class="circ" data-a="goalAdj" data-v="1" aria-label="More">${ic('plus', 'sm')}</button></div></div>
-    <div class="lbl mt12">A nutrition day is on target when</div>
+  <details class="card more"><summary>More options</summary>
+    <div class="li-in"><span class="grow">RPE per set<span class="d">How hard a set felt, 1–10</span></span>${sw('sw-rpe', S.set.showRpe, 'setBool', 'data-k="showRpe"')}</div>
+    <div class="li-in"><span class="grow">Rest timer sound</span>${sw('sw-snd', S.set.restSound, 'setBool', 'data-k="restSound"')}</div>
+    <div class="li-in"><span class="grow">Rest timer vibration</span>${sw('sw-vib', S.set.restVibrate, 'setBool', 'data-k="restVibrate"')}</div>
+    <div class="li-in"><span class="grow">Keep screen on during workouts</span>${sw('sw-wake', S.set.keepAwake, 'setBool', 'data-k="keepAwake"')}</div>
+    <div class="lbl mt16">A food day is on target when</div>
     <div class="f2"><label class="fld"><span>Calories within ±</span>${unitIn('s-tol', S.set.nutTol, '%', { on: 'setNum', attrs: 'data-k="nutTol" data-min="1" data-max="50"', label: 'Calorie tolerance percent' })}</label>
       <label class="fld"><span>Protein at least</span>${unitIn('s-pmin', S.set.protMin, '%', { on: 'setNum', attrs: 'data-k="protMin" data-min="50" data-max="150"', label: 'Protein minimum percent' })}</label></div>
-    <label class="fld"><span>Nutrition week gets a check at</span>${unitIn('s-nwg', S.set.nutWeekGoal, 'days', { on: 'setNum', attrs: 'data-k="nutWeekGoal" data-min="1" data-max="7"', label: 'Days on target for a weekly check' })}</label>
-  </section>
-  <div class="sec-h"><span class="h2">Training</span></div>
-  <section class="card">
-    <div class="f2"><label class="fld"><span>Weight step in kg</span>${unitIn('s-stepkg', S.set.stepKg, 'kg', { dec: 1, on: 'setNum', attrs: 'data-k="stepKg" data-min="0.25" data-max="50"', label: 'Weight step kg' })}</label>
-      <label class="fld"><span>Weight step in lb</span>${unitIn('s-steplb', S.set.stepLb, 'lb', { dec: 1, on: 'setNum', attrs: 'data-k="stepLb" data-min="0.5" data-max="100"', label: 'Weight step lb' })}</label></div>
-    <label class="fld"><span>Default rest between sets</span>${unitIn('s-rest', S.set.restDefault, 'sec', { on: 'setNum', attrs: 'data-k="restDefault" data-min="5" data-max="3600"', label: 'Default rest seconds' })}</label>
-    <div class="li-in"><span class="grow">RPE column<span class="d">Rate of perceived exertion per set</span></span>${sw('sw-rpe', S.set.showRpe, 'setBool', 'data-k="showRpe"')}</div>
-    <div class="li-in"><span class="grow">Rest timer sound</span>${sw('sw-snd', S.set.restSound, 'setBool', 'data-k="restSound"')}</div>
-    <div class="li-in"><span class="grow">Rest timer vibration<span class="d">Where the phone supports it</span></span>${sw('sw-vib', S.set.restVibrate, 'setBool', 'data-k="restVibrate"')}</div>
-    <div class="li-in"><span class="grow">Keep screen on during workouts</span>${sw('sw-wake', S.set.keepAwake, 'setBool', 'data-k="keepAwake"')}</div>
-    <div class="muted sm mt8">The app never sends notifications.</div>
-  </section>
-  <div class="list"><button class="li" data-a="exLib">${ic('list')}<span class="t">Exercise library</span>${ic('chevR', 'sm dim')}</button></div>
-  <div class="sec-h"><span class="h2">Meal slots</span><button class="chip" data-a="slotAdd">${ic('plus', 'sm')}Add</button></div>
-  <section class="card">${S.set.slots.map((s, i) => `<div class="row" style="margin-bottom:8px"><input id="slot-${i}" class="in grow" value="${esc(s.name)}" data-on="slotName" data-i="${i}" aria-label="Meal slot name" autocomplete="off"><button class="icon-btn" data-a="slotMove" data-i="${i}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">${ic('up', 'sm')}</button><button class="icon-btn" data-a="slotDel" data-i="${i}" ${S.set.slots.length < 2 ? 'disabled' : ''} aria-label="Delete ${esc(s.name)}">${ic('trash', 'sm')}</button></div>`).join('')}</section>
+    <label class="fld"><span>A food week gets a check at</span>${unitIn('s-nwg', S.set.nutWeekGoal, 'days', { on: 'setNum', attrs: 'data-k="nutWeekGoal" data-min="1" data-max="7"', label: 'Days on target for a weekly check' })}</label>
+    <div class="muted sm">The app never sends notifications. Energy is always kcal.</div>
+  </details>
   <div class="sec-h"><span class="h2">Data</span></div>
   <div class="list">
     <button class="li" data-a="expJson">${ic('download')}<span class="t">Back up all data<span class="d">One JSON file with everything</span></span></button>
@@ -53,15 +46,17 @@ VIEWS.settings = () => `<header class="top"><h1 class="h1">Settings</h1></header
     <button class="li red" data-a="resetAll">${ic('warn')}<span class="t">Reset all data</span></button>
   </div>
   <p class="muted xs" style="margin:6px 4px 0">${Store.kind === 'idb' ? 'Saved on this device only (IndexedDB). Back up now and then.' : Store.kind === 'ls' ? 'Saved on this device only (local storage). Back up now and then.' : 'This browser blocks storage here, so data is lost when the page closes. Open the installed app instead.'} ${S.foods.length} foods · ${S.entries.length} food entries · ${doneWorkouts().length} workouts · ${S.weights.length} weigh-ins.</p>`;
+};
 
 // ---------- units ----------
 A.setBwU = el => { S.set.bwUnit = el.dataset.v; saveSet(); render(); };
 A.setLiftU = el => { S.set.liftUnit = el.dataset.v; saveSet(); render(); };
 A.setFoodU = el => { S.set.foodUnit = el.dataset.v; saveSet(); render(); };
+A.setPbU = el => { S.set.pbUnit = el.dataset.v; saveSet(); render(); };
 C.splitUnits = el => { S.set.splitUnits = el.checked; if (el.checked) S.set.liftUnit = S.set.bwUnit; saveSet(); render(); };
 C.setBool = el => { S.set[el.dataset.k] = el.checked; saveSet(); if (el.dataset.k === 'keepAwake') wake(el.checked); };
 I.setNum = el => { const v = num(el.value), lo = +el.dataset.min, hi = +el.dataset.max; if (Number.isFinite(v) && v >= lo && v <= hi) { S.set[el.dataset.k] = v; saveSet(); } };
-A.goalAdj = el => { S.set.weeklyGoal = clamp(S.set.weeklyGoal + +el.dataset.v, 1, 7); saveSet(); render(); };
+A.goalAdj = el => { S.set.weeklyGoal = clamp(S.set.weeklyGoal + +el.dataset.v, 1, 7); saveSet(); refreshAll(); };
 
 // ---------- targets ----------
 function targetsCard() {
@@ -71,10 +66,11 @@ function targetsCard() {
     ${cfg.ref === 'fixed' ? `<label class="fld mt12"><span>Fixed or goal weight</span>${unitIn('t-fixed', fmtBw(cfg.fixedKg), bwU(), { dec: 1, on: 'tgtFixed', label: 'Fixed weight' })}</label>` : ''}
     <div class="refline ${ref.src === 'manual' ? 'red' : ''}" id="t-ref">${ic(ref.src === 'manual' ? 'warn' : 'scale', 'xs')}${esc(refText(ref))}</div>
     ${!S.weights.length ? `<label class="fld mt12"><span>Manual weight until you log a weigh-in</span>${unitIn('t-manual', fmtBw(S.set.manualKg), bwU(), { dec: 1, on: 'tgtManual', label: 'Manual weight' })}</label>` : ''}
-    <div class="li-in"><span class="grow">Separate training and rest days<span class="d">A day with a logged workout counts as training; you can also switch it on Today</span></span>${sw('sw-tsplit', cfg.split, 'tgtSplit')}</div>
+    <div class="li-in"><span class="grow">Separate training and rest days<span class="d">A day with a logged workout counts as training; you can also switch it on Macros</span></span>${sw('sw-tsplit', cfg.split, 'tgtSplit')}</div>
     ${cfg.split ? `<div class="mt8">${seg('tgtTab', [['train', 'Training day'], ['rest', 'Rest day']], tab)}</div>` : ''}
     <div class="lbl mt16">Calories</div>${seg('tgtKm', [['macros', 'From macros'], ['fixed', 'Fixed']], b.kcalMode)}
     ${b.kcalMode === 'fixed' ? `<div class="mt12">${unitIn('t-kcal', b.kcal, 'kcal', { on: 'tgtKcal', label: 'Calorie target' })}</div>` : ''}
+    ${['p', 'fat', 'c'].some(m => b[m].mode === 'perkg') ? `<div class="lbl mt16">Grams per bodyweight</div>${seg('setPbU', [['kg', 'g per kg'], ['lb', 'g per lb']], pbU())}` : ''}
     ${['p', 'fat', 'c'].map(m => macroCfgRow(m, b)).join('')}
     <div id="t-prev">${tgtPreview(b, ref)}</div>
     ${cfg.split ? `<button class="link muted" data-a="tgtCopy">${ic('copy', 'xs')}Copy these to ${tab === 'train' ? 'rest' : 'training'} days</button>` : ''}
@@ -88,7 +84,7 @@ function macroCfgRow(m, b) {
     ${x.mode === 'rem' ? `<div class="muted sm" style="align-self:center">Fills the calories left</div>` : unitIn(`tv-${m}`, val, unit, { dec: 1, on: 'tgtVal', attrs: `data-k="${m}"`, label: `${MN[m]} value` })}</div>`;
 }
 function tgtPreview(b, ref) {
-  const r = calcTargets(b, ref.kg), w = `${fmtBw(ref.kg)} ${bwU()}`;
+  const r = calcTargets(b, ref.kg), w = fmtPbW(ref.kg);
   const line = m => {
     const x = b[m], g = `<b>${r[m]} g</b>`;
     if (x.mode === 'perkg') return `${MN[m]} ${fmtPb(perBwOut(x.v))} ${perBwU()} × ${w} = ${g}`;
@@ -129,10 +125,6 @@ I.tgtVal = el => {
 A.tgtCopy = () => editCfg((c, b, tab) => { c[tab === 'train' ? 'rest' : 'train'] = clone(b); toast(`Copied to ${tab === 'train' ? 'rest' : 'training'} days`); }, true);
 
 // ---------- meal slots ----------
-I.slotName = el => { const s = S.set.slots[+el.dataset.i]; if (s && el.value.trim()) { s.name = el.value.trim(); saveSet(); } };
-A.slotAdd = () => { S.set.slots.push({ id: 's-' + uid(), name: 'New meal' }); saveSet(); render(); const i = S.set.slots.length - 1; const el = $(`#slot-${i}`); if (el) { el.focus(); el.select(); } };
-A.slotMove = el => { const i = +el.dataset.i, a = S.set.slots; if (i < 1) return; [a[i - 1], a[i]] = [a[i], a[i - 1]]; saveSet(); render(); };
-A.slotDel = el => { const s = S.set.slots[+el.dataset.i]; if (s) delSlot(s.id); };
 
 // ---------- data ----------
 const stamp = () => today();
@@ -167,9 +159,12 @@ A.expCsvFood = () => {
 };
 A.expCsvW = () => {
   const u = liftU(), rows = [['date', 'start', 'workout', 'exercise', 'set', 'type', `weight_${u}`, 'reps', 'rpe', 'seconds', 'km', 'minutes', `e1rm_${u}`, 'duration_min', 'notes']];
-  for (const w of doneWorkouts().slice().reverse()) for (const it of w.items) {
-    let n = 0;
-    for (const s of it.sets) { const k = s.k === 'w' ? 'warm-up' : s.k === 'd' ? 'drop' : 'working'; n++; rows.push([fmtD(w.date), fmtHM(w.start), w.name, exName(it.exId), n, k, s.kg != null ? fmtLift(s.kg) : '', s.reps ?? '', s.rpe ?? '', s.sec ?? '', s.km ?? '', s.min ?? '', s.kg > 0 && s.reps > 0 ? fmtLift(e1rm(s.kg, s.reps)) : '', Math.round((w.sum?.dur || 0) / 60), it.notes || '']); }
+  for (const w of doneWorkouts().slice().reverse()) {
+    if (w.quick) rows.push([fmtD(w.date), fmtHM(w.start), w.name, '', '', 'gym day', '', '', '', '', '', '', '', 0, '']);
+    for (const it of w.items) {
+      let n = 0;
+      for (const s of it.sets) { const k = s.k === 'w' ? 'warm-up' : s.k === 'd' ? 'drop' : 'working'; n++; rows.push([fmtD(w.date), fmtHM(w.start), w.name, exName(it.exId), n, k, s.kg != null ? fmtLift(s.kg) : '', s.reps ?? '', s.rpe ?? '', s.sec ?? '', s.km ?? '', s.min ?? '', s.kg > 0 && s.reps > 0 ? fmtLift(e1rm(s.kg, s.reps)) : '', Math.round((w.sum?.dur || 0) / 60), it.notes || '']); }
+    }
   }
   exportSheet('Export workouts', `workouts-${stamp()}.csv`, csv(rows), 'text/csv');
 };
@@ -199,6 +194,6 @@ A.resetAll = async () => {
   const bak = clone(snapshotAll());
   for (const k of ARR) S[k] = []; S.days = {}; S.active = null; S.timer = null; S.set = null; S.meta = {};
   await Store.replaceAll(); seedBase(); migrate(); await Store.replaceAll(); wake(false);
-  UI.date = null; UI.tab = 'today'; render(); window.scrollTo(0, 0);
+  UI.date = null; UI.tab = 'macros'; UI.mac = 'day'; render(); window.scrollTo(0, 0);
   toast('All data deleted', { undo: () => restoreAll(bak).then(refreshAll), ms: 8000 });
 };

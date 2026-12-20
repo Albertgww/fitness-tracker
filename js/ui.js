@@ -2,9 +2,8 @@
 /* Fitness tracker · UI primitives: render loop, sheets, toasts, dialogs, components, swipe */
 
 const UI = {
-  tab: 'today', date: null, after: [], ros: [],
-  food: { q: '', seg: 'all' },
-  prog: { view: 'consistency', range: '3m', month: null, mode: 'train', sel: null, ex: null, bwAll: false },
+  tab: 'macros', mac: 'day', date: null, after: [], ros: [],
+  prog: { range: '3m', month: null, sel: null, bwAll: false },
   setTab: 'train'
 };
 const VIEWS = {};
@@ -16,7 +15,7 @@ function render() {
   const fid = ae && ae.id && main.contains(ae) ? ae.id : null;
   let sel = null; try { if (fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch { /* not a text field */ }
   UI.ros.forEach(r => r.disconnect()); UI.ros = []; UI.after = [];
-  main.innerHTML = (VIEWS[UI.tab] || VIEWS.today)();
+  main.innerHTML = (VIEWS[UI.tab] || VIEWS.macros)();
   $$('#tabs [data-v]').forEach(b => { const on = b.dataset.v === UI.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   UI.after.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   if (fid) { const el = document.getElementById(fid); if (el) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* ignore */ } } }

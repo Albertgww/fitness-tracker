@@ -53,7 +53,7 @@ window.addEventListener('pagehide', () => { if (S.active) putKV('active', S.acti
   if (fresh) seedBase();
   migrate();
   if (fresh && IN_FRAME) makeDemo(); // the preview inside Claude shows sample history; the installed app starts clean
-  UI.tab = S.active ? 'workout' : 'today';
+  UI.tab = S.active ? 'workout' : 'macros';
   render();
   setInterval(tick, 250);
   if (S.active) wake(true);
