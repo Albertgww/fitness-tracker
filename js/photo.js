@@ -61,7 +61,7 @@ function gemMsg(e) {
   switch (e?.code) {
     case 'nokey': return 'Add your free Gemini key first.';
     case 'offline': return 'This needs internet. Your list is kept: try again when you are online.';
-    case 'key': return 'Google did not accept the key. Check it under Settings › Meal photo AI.';
+    case 'key': return 'Google did not accept the key. Check it under Settings › AI.';
     case 'quota': { const t = gemResetAt(); return `The free Gemini limit is used up for now${t ? `. It resets at ${t}` : ''}. Your list is kept.`; }
     case 'busy': return 'Gemini is busy right now. Try again in a minute.';
     case 'timeout': case 'net': return 'Could not reach Gemini. Check the connection and try again.';
@@ -142,7 +142,7 @@ const mpOf = (per, g) => { const k = (g || 0) / 100; return { kcal: per.kcal * k
 let MP = null;
 function openMealPhoto(o = {}) {
   MP = { slot: o.slot || guessSlot(), date: o.date || selDate(), step: 'build', items: [], note: '', thumb: '', res: [], aiNote: '', err: '', run: 0 };
-  openSheet({ id: 'mphoto', full: true, title: 'Meal photo', live: true, render: mpBody, cleanup: () => { MP = null; } });
+  openSheet({ id: 'mphoto', full: true, title: 'AI', live: true, render: mpBody, cleanup: () => { MP = null; } });
 }
 A.mealPhoto = el => openMealPhoto({ slot: el?.dataset?.v || sheetById('picker')?.P.slot, date: sheetById('picker')?.P.date || selDate() });
 
@@ -155,7 +155,7 @@ function mpBody() {
   const key = gemKey(), u = foodU();
   return `${key ? '' : mpKeyCard(true)}
     <p class="muted sm" style="margin-top:0">Scan the packaged things you used, and add the weight if you know it. Then take a photo of the plate: Gemini estimates the rest, and you check it before it is logged.</p>
-    <div class="card-h mt12"><span class="h3">What went in</span><button class="chip" data-a="mpScan">${ic('barcode', 'sm')}Scan</button></div>
+    <div class="card-h mt12"><span class="h3">What went in</span><button class="chip" data-a="mpScan">${ic('barcode', 'sm')}Barcode</button></div>
     <div class="card pad0">${MP.items.length ? MP.items.map((it, i) => `<div class="ing mp-in">
       <span class="t">${esc(it.name)}<span class="s num">${Math.round(it.per.kcal)} kcal per 100 g</span></span>
       <span class="mp-w">${unitIn(`mp-w${i}`, it.g > 0 ? nstr(gOut(it.g), u === 'oz' ? 1 : 0) : '', u, { dec: true, on: 'mpW', attrs: `data-i="${i}"`, ph: 'guess', label: `Weight of ${it.name}` })}</span>
@@ -325,16 +325,16 @@ A.gkSave = async from => {
   if (!el || el.disabled) return;
   if (!/^[\w.-]{20,}$/.test(k)) { shake(inp); toast('That does not look like a key. Copy it again from AI Studio.'); return; }
   el.disabled = true; const was = el.textContent; el.textContent = 'Checking…';
-  try { await gemAsk([{ type: 'text', text: 'Reply with the word OK.' }], null, GEM.model, k); setGemKey(k); toast('Key saved. Meal photo is ready.'); }
+  try { await gemAsk([{ type: 'text', text: 'Reply with the word OK.' }], null, GEM.model, k); setGemKey(k); toast('Key saved. AI is ready.'); }
   catch (e) {
-    if (e.code === 'key') { toast(gemMsg(e).replace('Check it under Settings › Meal photo AI.', 'Copy it again from AI Studio.')); el.disabled = false; el.textContent = was; shake(inp); return; }
+    if (e.code === 'key') { toast(gemMsg(e).replace('Check it under Settings › AI.', 'Copy it again from AI Studio.')); el.disabled = false; el.textContent = was; shake(inp); return; }
     setGemKey(k); toast(e.code === 'quota' ? 'Key saved. The free limit is used up for now.' : 'Key saved, but it could not be checked right now.');
   }
   if (sheetById('mphoto')) refreshSheet('mphoto');
   if (sheetById('gemKey')) closeSheet(sheetById('gemKey'), true);
   if (UI.tab === 'settings') render();
 };
-A.gkOpen = () => openSheet({ id: 'gemKey', title: 'Meal photo AI', render: () => `${gemKey() ? `<p class="sm" style="margin-top:0">A key is saved on this phone. Paste a new one to replace it.</p>` : ''}${mpKeyCard(false)}
+A.gkOpen = () => openSheet({ id: 'gemKey', title: 'AI', render: () => `${gemKey() ? `<p class="sm" style="margin-top:0">A key is saved on this phone. Paste a new one to replace it.</p>` : ''}${mpKeyCard(false)}
   ${gemKey() ? `<button class="btn danger block mt12" data-a="gkDel">Remove key</button>` : ''}
-  <p class="muted xs mt12">Meal photo sends the photo, your note and the names of scanned products to Google's Gemini (${GEM.model}). On the free tier Google may use them to improve its products. Your food log itself stays on this phone.</p>` });
+  <p class="muted xs mt12">AI sends the photo, your note and the names of scanned products to Google's Gemini (${GEM.model}). On the free tier Google may use them to improve its products. Your food log itself stays on this phone.</p>` });
 A.gkDel = () => { setGemKey(''); closeSheet(sheetById('gemKey'), true); toast('Key removed'); if (UI.tab === 'settings') render(); };

@@ -124,7 +124,7 @@ A.slotMenu = el => {
   menu(slotName(slot), [
     { icon: 'plus', label: 'Add food', fn: () => openPicker({ slot, date: d }) },
     { icon: 'zap', label: 'Quick add', fn: () => openQuick({ slot, date: d }) },
-    { icon: 'image', label: 'Meal photo', fn: () => openMealPhoto({ slot, date: d }) },
+    { icon: 'spark', label: 'AI', fn: () => openMealPhoto({ slot, date: d }) },
     { icon: 'copy', label: `Copy yesterday’s ${slotName(slot).toLowerCase()}`, fn: () => copyYesterday(slot) },
     { icon: 'edit', label: 'Rename meal', fn: () => openSlotName(slot) },
     { icon: 'chevU', label: 'Move up', hide: idx < 1, fn: () => moveSlot(idx, -1) },

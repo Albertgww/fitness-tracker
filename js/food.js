@@ -45,7 +45,9 @@ function openPicker(o) {
   openSheet({
     id: 'picker', full: true, title: o.ing ? 'Add ingredient' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', seg: 'all', ...o },
     render: s => `<div class="search"><input id="pk-q" class="in" type="search" placeholder="Search foods" data-on="pickQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods" value="${esc(s.P.q)}">${ic('search', 'sm')}</div>
-      <div class="chips"><button class="chip" data-a="scanFood">${ic('barcode', 'sm')}Scan</button><button class="chip" data-a="labelFood">${ic('camera', 'sm')}Label</button>${o.ing ? '' : `<button class="chip" data-a="mealPhoto" data-v="${esc(o.slot)}">${ic('image', 'sm')}Meal photo</button>`}${o.ing ? '' : `<button class="chip" data-a="quickAdd" data-v="${esc(o.slot)}">${ic('zap', 'sm')}Quick add</button>`}<button class="chip" data-a="newFood">${ic('plus', 'sm')}New food</button>${o.ing ? '' : `<button class="chip" data-a="newRecipe">${ic('plus', 'sm')}New meal</button>`}</div>
+      <div class="pk-add">${(o.ing ? [['scanFood', 'barcode', 'Barcode'], ['labelFood', 'camera', 'Label'], ['newFood', 'plus', 'New food']]
+        : [['scanFood', 'barcode', 'Barcode'], ['labelFood', 'camera', 'Label'], ['mealPhoto', 'spark', 'AI'], ['quickAdd', 'zap', 'Quick add'], ['newFood', 'plus', 'New food'], ['newRecipe', 'plus', 'New meal']])
+        .map(([a, i, l]) => `<button data-a="${a}"${a === 'mealPhoto' || a === 'quickAdd' ? ` data-v="${esc(o.slot)}"` : ''}>${ic(i, 'sm')}<span>${l}</span></button>`).join('')}</div>
       ${o.ing ? '' : seg('pickSeg', [['all', 'All'], ['fav', 'Favorites'], ['meals', 'Meals']], s.P.seg, 'sm')}
       <div id="pk-list" class="mt8">${foodList(s.P.q, s.P.seg, ctx)}</div>`,
     focus: finePointer() ? '#pk-q' : null
