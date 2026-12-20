@@ -15,8 +15,8 @@ function xLabel(x, span) {
   if (span <= 120) return fmtDs(d);
   return span <= 400 ? m : `${m} ${d.slice(0, 4)}`;
 }
-// bar anchored to the baseline with a rounded data end
-function barPath(x, y, w, y0, fill, rad = 4) {
+// bar anchored to the baseline, nearly square at the data end
+function barPath(x, y, w, y0, fill, rad = 1) {
   const h = y0 - y; if (h <= 0.5) return '';
   const r = Math.min(rad, w / 2, h);
   return `<path d="M${x.toFixed(1)} ${y0.toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + r).toFixed(1)} ${y.toFixed(1)}H${(x + w - r).toFixed(1)}Q${(x + w).toFixed(1)} ${y.toFixed(1)} ${(x + w).toFixed(1)} ${(y + r).toFixed(1)}V${y0.toFixed(1)}Z" fill="${fill}"/>`;
@@ -49,17 +49,17 @@ function drawChart(el) {
   const pw = Math.max(10, W - L - R), ph = H - T - B, bin = sp.bin || 1, span = sp.x1 - sp.x0 + 1;
   const X = x => L + ((x - sp.x0) + bin / 2) / span * pw;
   const Y = v => T + ph - (v - lo) / (hi - lo) * ph;
-  const slotW = pw * bin / span, bw = Math.max(2, Math.min(22, slotW * 0.6)), y0 = Y(lo), uid0 = 'c' + (++CHID);
+  const slotW = pw * bin / span, bw = Math.max(2, Math.min(12, slotW * 0.5)), y0 = Y(lo), uid0 = 'c' + (++CHID);
   let defs = '', g = '';
   const grads = new Map();
   const grad = (c, a = 1, b = 0.35) => { const k = `${c}|${a}|${b}`; if (!grads.has(k)) { const id = `${uid0}g${grads.size}`; grads.set(k, id); defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="${b}"/></linearGradient>`; } return `url(#${grads.get(k)})`; };
-  for (const t of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="#fff" stroke-opacity="${t === lo && sp.zero ? '.14' : '.07'}" ${t === lo && sp.zero ? '' : 'stroke-dasharray="2 5"'}/><text x="${L - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink3)">${fy(t)}</text>`;
+  for (const t of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="#fff" stroke-opacity="${t === lo && sp.zero ? '.2' : '.26'}" ${t === lo && sp.zero ? '' : 'stroke-dasharray="1 3"'}/><text x="${L - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink3)">${fy(t)}</text>`;
   const nx = Math.max(2, Math.min(5, Math.floor(pw / 72)));
   for (let i = 0; i < nx; i++) {
     const x = Math.round(sp.x0 + (span - 1) * i / (nx - 1)), px = L + ((x - sp.x0) + 0.5) / span * pw;
     g += `<text x="${px.toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === nx - 1 ? 'end' : 'middle'}" font-size="11" fill="var(--ink3)">${xLabel(x, span)}</text>`;
   }
-  for (const b of sp.bars || []) g += barPath(X(b.x) - bw / 2, Y(b.y), bw, y0, grad(b.color || '#fff'), Math.min(6, bw / 2));
+  for (const b of sp.bars || []) g += barPath(X(b.x) - bw / 2, Y(b.y), bw, y0, b.color || '#fff');
   for (const s of sp.stacks || []) {
     let yb = y0; const parts = s.parts.filter(p => p.y > 0);
     parts.forEach((p, i) => {
@@ -82,21 +82,21 @@ function drawChart(el) {
   for (const a of sp.areas || []) {
     if (!a.pts.length) continue;
     const P = a.pts.map(p => [X(p.x), Y(p.y)]), line = monoPath(P), c = a.color;
-    if (P.length > 1) g += `<path d="${line}L${P[P.length - 1][0].toFixed(1)} ${y0.toFixed(1)}L${P[0][0].toFixed(1)} ${y0.toFixed(1)}Z" fill="${grad(c, 0.34, 0)}"/><path d="${line}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
-    if (a.dots !== false && P.length <= 40) g += P.slice(0, -1).map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="#0d0d0f" stroke="${c}" stroke-width="1.8"/>`).join('');
+    if (P.length > 1) g += `<path d="${line}L${P[P.length - 1][0].toFixed(1)} ${y0.toFixed(1)}L${P[0][0].toFixed(1)} ${y0.toFixed(1)}Z" fill="${grad(c, 0.16, 0)}"/><path d="${line}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if (a.dots !== false && P.length <= 40) g += P.slice(0, -1).map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#000" stroke="${c}" stroke-width="1.5"/>`).join('');
     const [lx, ly] = P[P.length - 1];
-    g += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="10" fill="${c}" opacity=".2"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.6" fill="${c}" stroke="#0d0d0f" stroke-width="2"/>`;
+    g += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4" fill="${c}" stroke="#000" stroke-width="2"/>`;
     if (!focus) focus = { m: new Map(a.pts.map((p, i) => [p.x, P[i][1]])), c };
   }
   for (const l of sp.lines || []) {
     if (!l.pts.length) continue;
     const P = l.pts.map(p => [X(p.x), Y(p.y)]);
-    g += `<path d="${l.smooth ? monoPath(P) : P.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')}" fill="none" stroke="${l.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
-    if (l.end) { const [x, y] = P[P.length - 1]; g += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="${l.color}" opacity=".2"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.6" fill="${l.color}" stroke="#0d0d0f" stroke-width="2"/>`; }
+    g += `<path d="${l.smooth ? monoPath(P) : P.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')}" fill="none" stroke="${l.color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (l.end) { const [x, y] = P[P.length - 1]; g += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${l.color}" stroke="#000" stroke-width="2"/>`; }
     if (!focus) focus = { m: new Map(l.pts.map((p, i) => [p.x, P[i][1]])), c: l.color };
   }
-  for (const d of sp.dots || []) for (const p of d.pts) g += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${d.r || 4}" fill="${d.color}" ${d.ring === false ? '' : 'stroke="#0d0d0f" stroke-width="1.5"'}/>`;
-  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sp.label || 'Chart')}"><defs>${defs}</defs>${g}<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="#fff" stroke-opacity=".45" stroke-dasharray="3 3" visibility="hidden"/><circle class="hl" r="6" fill="#0d0d0f" stroke="#fff" stroke-width="2.5" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  for (const d of sp.dots || []) for (const p of d.pts) g += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${d.r || 4}" fill="${d.color}" ${d.ring === false ? '' : 'stroke="#000" stroke-width="1.5"'}/>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sp.label || 'Chart')}"><defs>${defs}</defs>${g}<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="${CLR.kcal}" stroke-width="1.5" visibility="hidden"/><circle class="hl" r="5" fill="#000" stroke="#fff" stroke-width="2" visibility="hidden"/></svg><div class="tip" hidden></div>`;
   el._geo = { X, L, W, pw, span, bin, focus };
 }
 function bindChart(el) {
@@ -121,4 +121,4 @@ function bindChart(el) {
   el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.chart')) $$('.chart').forEach(c => c._hide && c._hide()); });
-const tipRow = (label, val, sw = '') => `<div>${sw ? `<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${sw};margin-right:6px"></i>` : ''}${label} <b>${val}</b></div>`;
+const tipRow = (label, val, sw = '') => `<div>${sw ? `<i style="display:inline-block;width:8px;height:8px;border-radius:1px;background:${sw};margin-right:6px"></i>` : ''}${label} <b>${val}</b></div>`;

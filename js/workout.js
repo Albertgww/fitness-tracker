@@ -8,7 +8,7 @@ function workoutHome() {
   const { tpls, next, restToday } = tplOrder(), t = today();
   const n = weekCount(wkStart(t)), g = S.set.weeklyGoal, tr = trainStreaks(), doneToday = workoutDates().has(t);
   const others = tpls.filter(x => x !== next);
-  return `<header class="top"><div><h1 class="h1">Workout</h1><button class="sub num goal-b" data-a="goalOpen" aria-label="${n} of ${g} workouts this week. Change the weekly goal">${n} of ${g} this week ${ic('edit', 'xs')}</button></div><span class="streak-s">${ic('flame', 'xs fill')}<span class="num">${plural(tr.cur, 'week')}</span> streak</span></header>
+  return `<header class="top"><div class="grow"><h1 class="h1">Workout</h1><div class="wk-sub"><button class="sub num goal-b" data-a="goalOpen" aria-label="${n} of ${g} workouts this week. Change the weekly goal">${n} of ${g} this week ${ic('edit', 'xs')}</button><span class="streak-s">${ic('flame', 'xs fill')}<span class="num">${plural(tr.cur, 'week')}</span> streak</span></div></div></header>
   <section class="card glow hero-w" style="--g:${CLR.train}">
     ${next ? `<div class="next first"><div class="grow"><div class="next-h">${restToday ? 'Hviledag i dag · neste' : 'Neste'}</div><div class="next-n">${esc(next.name)}</div></div><button class="icon-btn" data-a="tplMenu" data-id="${next.id}" aria-label="${esc(next.name)} options">${ic('more')}</button></div>
       <details class="next-ex"><summary>${plural(next.items.length, 'exercise')} · ${plural(sum(next.items, x => x.sets), 'set')}</summary>${tplEx(next)}</details>
@@ -100,14 +100,14 @@ function tickTimerUI() {
   for (const id of ['#rp-t', '#rr-t', '#sh-rest-t']) { const a = $(id); if (a && a.textContent !== s) a.textContent = s; }
   setFrame($('#rp-frame'), f); setFrame($('#rr-frame'), f);
   paintGauge($('#rs-g'), f);
-  const b = $('#rs-t'); if (b && b.dataset.v !== s) { b.dataset.v = s; b.innerHTML = dotNum(s, { h: 50 }); }
+  const b = $('#rs-t'); if (b && b.dataset.v !== s) { b.dataset.v = s; b.innerHTML = bigNum(s, { h: 40 }); }
 }
 function openRest() {
   openSheet({
     id: 'rest', title: 'Rest timer', render: () => {
       const t = S.timer, run = t && !t.done, left = run ? Math.max(0, Timer.left()) : 0, dur = t ? t.dur : S.set.restDefault;
       const s = t?.done ? '0:00' : fmtClock(run ? left : dur), col = t?.done ? [CLR.train, CLR.train] : [CLR.restA, CLR.rest];
-      const inner = `<span class="clbl" style="color:${col[1]}">${run ? 'Resting' : t?.done ? 'Rest over' : 'Ready'}</span><span class="g-num" id="rs-t" data-v="${s}">${dotNum(s, { h: 50 })}</span><span class="g-sub">${run ? `of ${fmtClock(dur)}${t.label ? ' · ' + esc(t.label) : ''}` : t?.done ? 'Time for the next set' : `Default ${fmtClock(S.set.restDefault)}`}</span>`;
+      const inner = `<span class="clbl" style="color:${col[1]}">${run ? 'Resting' : t?.done ? 'Rest over' : 'Ready'}</span><span class="g-num" id="rs-t" data-v="${s}">${bigNum(s, { h: 40 })}</span><span class="g-sub">${run ? `of ${fmtClock(dur)}${t.label ? ' · ' + esc(t.label) : ''}` : t?.done ? 'Time for the next set' : `Default ${fmtClock(S.set.restDefault)}`}</span>`;
       return `<div class="rest-big glow" style="--g:${col[1]}">${gauge(run ? left / dur : 1, { size: 250, n: 60, major: 5, colors: col, id: 'rs-g', inner })}</div>
         ${run ? `<div class="row center gap8"><button class="btn" data-a="restAdd" data-v="-15">−15 s</button><button class="btn" data-a="restAdd" data-v="15">+15 s</button><button class="btn" data-a="restStop">Skip</button></div>` : ''}
         <div class="lbl mt16">${run ? 'Restart with' : 'Start a countdown'}</div>
@@ -227,8 +227,8 @@ function activeSet(it, i, j, s, lab, title, ex, ps) {
 // the rest countdown sits right under the set that started it
 function restRow() {
   const t = S.timer; if (!t) return '';
-  return t.done ? `<div class="rrow done" id="rrow">${frameSvg('rr-frame', 'lime', 14)}<span class="rr-i">${ic('check', 'sm')}</span><span class="rr-l grow"><small>Rest over</small><b>Next set</b></span><button class="rr-b" data-a="restStop" aria-label="Hide">${ic('x', 'sm')}</button></div>`
-    : `<div class="rrow" id="rrow" role="timer" aria-label="Rest countdown">${frameSvg('rr-frame', 'orange', 14)}<span class="rr-i">${ic('timer', 'sm')}</span><span class="rr-l grow"><small>Rest</small><b id="rr-t" class="num">${fmtClock(Math.max(0, Timer.left()))}</b></span><button class="rr-b" data-a="restAdd" data-v="-15" aria-label="15 seconds less">−15s</button><button class="rr-b" data-a="restAdd" data-v="15" aria-label="15 seconds more">+15s</button><button class="rr-b" data-a="restStop">Skip</button></div>`;
+  return t.done ? `<div class="rrow done" id="rrow">${frameSvg('rr-frame', 'lime', 6)}<span class="rr-i">${ic('check', 'sm')}</span><span class="rr-l grow"><small>Rest over</small><b>Next set</b></span><button class="rr-b" data-a="restStop" aria-label="Hide">${ic('x', 'sm')}</button></div>`
+    : `<div class="rrow" id="rrow" role="timer" aria-label="Rest countdown">${frameSvg('rr-frame', 'orange', 6)}<span class="rr-i">${ic('timer', 'sm')}</span><span class="rr-l grow"><small>Rest</small><b id="rr-t" class="num">${fmtClock(Math.max(0, Timer.left()))}</b></span><button class="rr-b" data-a="restAdd" data-v="-15" aria-label="15 seconds less">−15s</button><button class="rr-b" data-a="restAdd" data-v="15" aria-label="15 seconds more">+15s</button><button class="rr-b" data-a="restStop">Skip</button></div>`;
 }
 function fitRest() { const t = S.timer; if (t) fitFrame($('#rr-frame'), t.done ? 1 : Math.max(0, Timer.left()) / t.dur); }
 function patchRest() { // timer changed while you type: update the rest parts in place instead of rebuilding the page
@@ -407,7 +407,7 @@ function sumHero(w, title) {
   const m = Math.max(1, Math.round((w.sum?.dur || 0) / 60));
   return `<div class="card glow sum-hero" style="--g:${CLR.train}"><div class="row between">${capLbl(title, CLR.train)}<span class="muted xs">${fmtHM(w.start)}${w.end ? '–' + fmtHM(w.end) : ''}</span></div>
     <div class="sum-name">${esc(w.name)}</div><div class="muted sm">${longDate(w.date)}</div>
-    <div class="sum-dm">${dotNum(String(m), { h: 54, label: `${m} minutes` })}<small>min</small></div></div>`;
+    <div class="sum-dm">${bigNum(String(m), { h: 54, label: `${m} minutes` })}<small>min</small></div></div>`;
 }
 function showSummary(w, edited) {
   openSheet({

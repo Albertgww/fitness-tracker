@@ -30,12 +30,12 @@ function weekStrip(d) {
 // eaten · kcal left · goal, then the three macros side by side
 function sumCard(d, t, tot) {
   const pct = t.kcal ? tot.kcal / t.kcal : 0, over = tot.kcal > t.kcal + 0.5, left = Math.round(t.kcal - tot.kcal), ov = S.days[d]?.train;
-  const n = String(Math.abs(left)), h = n.length <= 3 ? 24 : n.length === 4 ? 20 : 16, col = over ? CLR.bad : CLR.kcal;
+  const n = String(Math.abs(left)), h = n.length <= 3 ? 32 : n.length === 4 ? 27 : 21, col = over ? CLR.bad : CLR.kcal;
   const cfg = cfgFor(d), b = cfg[t.split && !t.train ? 'rest' : 'train'] || cfg.train; // which macros are set per bodyweight
-  const inner = `<span class="g-num" style="color:${over ? CLR.bad : '#fff'}">${dotNum(n, { h, label: `${n} kcal ${over ? 'over target' : 'left'}` })}</span><span class="clbl" style="color:${col}">${over ? 'kcal over' : 'kcal left'}</span>`;
+  const inner = `<span class="g-num" style="color:${over ? CLR.bad : '#fff'}">${bigNum(n, { h, label: `${n} kcal ${over ? 'over target' : 'left'}` })}</span><span class="clbl" style="color:${col}">${over ? 'kcal over' : 'kcal left'}</span>`;
   return `<section class="card glow sum" style="--g:${col}">
     <div class="sum-r"><div class="sum-s"><b class="num">${Math.round(tot.kcal)}</b><small>Eaten</small></div>
-      ${gauge(pct, { size: 128, n: 48, colors: [CLR.kcalA, over ? CLR.bad : CLR.kcal], inner })}
+      ${gauge(pct, { size: 180, n: 60, w: 2.4, neon: true, colors: [CLR.kcalA, over ? CLR.bad : CLR.kcal], inner })}
       <div class="sum-s"><b class="num">${t.kcal}</b><small>Goal</small></div></div>
     <div class="sum-m">${['p', 'c', 'fat'].map(m => macCol(m, tot[m], t, b)).join('')}</div>
     ${t.split ? `<div class="sum-f"><button class="chip xs" data-a="trainMenu">${ic(t.train ? 'dumbbell' : 'calendar', 'xs')}${t.train ? 'Training day' : 'Rest day'}${ov === true || ov === false ? '' : ' · auto'}</button></div>` : ''}
