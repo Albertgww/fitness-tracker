@@ -14,8 +14,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<!-- iOS launch images: the start screen's first frame (black, grey ring), so the zooming app icon hands over to the
-     page without the ring jumping. Made by tools/splash.js (next to Roadmap.md) from the start screen's CSS below:
+<!-- iOS launch images: the start screen's first frame, which is plain black, so the zooming app icon ends in black
+     and nothing can jump. Made by tools/splash.js (next to Roadmap.md) from the start screen's CSS below:
      if you change that CSS, make them again. iOS reads them only when the app is added to the home screen. -->
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="icons/splash/640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="icons/splash/750x1334.png">
@@ -37,7 +37,7 @@
 /* start screen (see the script under it): kept here so it shows before anything else */
 #boot{position:fixed;inset:0;z-index:1000;background:#000;display:grid;place-items:center;transition:opacity .3s ease;will-change:opacity}
 #boot.out{opacity:0;pointer-events:none}
-#boot .ring{--u:calc(min(56vw,240px) / 512);position:relative;width:calc(var(--u) * 512);height:calc(var(--u) * 512)}
+#boot .ring{--u:calc(min(56vw,240px) / 512);position:relative;opacity:0;width:calc(var(--u) * 512);height:calc(var(--u) * 512)}
 #boot svg{position:absolute;inset:0;width:100%;height:100%}
 /* a lit tick: 8 × 64 of the ring's 512 units, centred 164 out; the glow is the app ring's neon (blur = 2 × σ) */
 #boot i{position:absolute;left:50%;top:50%;width:calc(var(--u) * 8);height:calc(var(--u) * 64);margin:calc(var(--u) * -32) 0 0 calc(var(--u) * -4);background:#ff5a0a;opacity:0;will-change:opacity;
@@ -54,15 +54,16 @@
    Each lit tick is its own element that fades in by a Web Animation. The browser runs those off the main
    thread, so the ring keeps moving while the app is busy starting up. The code below only changes their speed.
    Drawing every frame from script made the ring stop and start on a phone.
-   The grey ring shows at once, exactly as in the iOS launch images (icons/splash/), so the app icon zooming open
-   hands over to the page without a jump. The ticks start to light after DELAY ms, when the app has done its
-   heaviest start-up work. */
+   The screen starts plain black, like the iOS launch images (icons/splash/), so nothing can jump while the app
+   icon zooms open. The ring then fades in (FADE_IN ms, after SHOW ms), and the ticks start to light as it is
+   fully there, by when the app has done its heaviest start-up work. */
 (function () {
   var N = 60, NS = 14 /* script files at the end of this page */, FILL = 1100 /* ms, the fastest full ring */,
       FADE = 90 /* ms each tick takes to light */, HOLD = 220 /* ms full before fading out */, STEP = FILL / N,
-      DELAY = 500 /* ms before the first tick lights */, START = DELAY;
+      SHOW = 200 /* ms of black */, FADE_IN = 400 /* ms the ring takes to fade in */, START = SHOW + FADE_IN - 50 /* ms when the first tick lights */;
   var el = document.getElementById('boot'), ring = el.firstChild;
   if (!ring.animate) { window.bootStep = window.bootDone = function () {}; el.remove(); return; }
+  ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_IN, delay: SHOW, easing: 'ease-out', fill: 'both' });
   var g = ring.querySelector('g'), ns = 'http://www.w3.org/2000/svg', A = [];
   for (var i = 0; i < N; i++) {
     var a = (-90 + i / N * 360) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), l = document.createElementNS(ns, 'line');
