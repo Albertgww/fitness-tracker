@@ -47,14 +47,15 @@ window.addEventListener('pagehide', () => { if (S.active) putKV('active', S.acti
 
 // ---------- boot ----------
 (async function boot() {
-  await Store.init();
+  await Store.init(); window.bootStep?.('d', 0.4); // the start screen in index.html follows these steps
   try { hydrate(await Store.loadAll()); } catch (e) { console.error('load failed', e); }
+  window.bootStep?.('d', 0.8);
   const fresh = !S.set;
   if (fresh) seedBase();
   migrate();
   if (fresh && IN_FRAME) makeDemo(); // the preview inside Claude shows sample history; the installed app starts clean
   UI.tab = S.active ? 'workout' : 'macros';
-  render();
+  render(); window.bootDone?.();
   setInterval(tick, 250);
   if (S.active) wake(true);
   if ('serviceWorker' in navigator && !IN_FRAME && /^https?:$/.test(location.protocol)) swSetup();
