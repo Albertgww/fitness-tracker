@@ -86,9 +86,9 @@ function amountBody() {
     ${AM.ing ? '' : slotChips(AM.slot, 'amSlot')}
     <div class="am-row"><div class="unit-in grow">${numIn('am-in', amShown(), { dec: 1, cls: 'xl', on: 'amIn', enter: 'amSave', label: 'Amount' })}<span class="u">${AM.mode === 'g' ? foodU() : esc(srvShort(f))}</span></div>
     ${canG ? seg('amMode', [['g', foodU()], ['srv', 'srv']], AM.mode, 'w-auto') : ''}</div>
-    <div class="chips mt12">${amPresets(f).map(([l, v, m]) => `<button class="chip" data-a="amPreset" data-v="${v}" data-m="${m}">${esc(l)}</button>`).join('')}</div>
+    <div class="chips">${amPresets(f).map(([l, v, m]) => `<button class="chip" data-a="amPreset" data-v="${v}" data-m="${m}">${esc(l)}</button>`).join('')}</div>
     <div id="am-prev">${amPrev()}</div>
-    <div class="row mt16">${AM.entry ? `<button class="btn danger" data-a="amDel" aria-label="Delete entry">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="amSave">${AM.entry ? 'Save' : AM.ing ? 'Add ingredient' : `Add to ${esc(slotName(AM.slot))}`}</button></div>
+    <div class="row am-go">${AM.entry ? `<button class="btn danger" data-a="amDel" aria-label="Delete entry">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="amSave">${AM.entry ? 'Save' : AM.ing ? 'Add ingredient' : `Add to ${esc(slotName(AM.slot))}`}</button></div>
     ${!AM.ing && f.id ? `<div class="row center"><button class="link muted mt8" data-a="editFood" data-id="${f.id}">${ic('edit', 'xs')}Edit ${f.kind === 'recipe' ? 'meal' : 'food'}</button></div>` : ''}`;
 }
 I.amIn = el => { const v = num(el.value); AM.amt = Number.isFinite(v) && v > 0 ? (AM.mode === 'g' ? gIn(v) : v) : 0; $('#am-prev').innerHTML = amPrev(); };

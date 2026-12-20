@@ -248,7 +248,7 @@ function mpReview() {
     <p class="muted sm" style="margin-top:0">Check each amount. Gemini's are estimates: fix any that look off, then add them.</p>
     ${MP.aiNote ? `<p class="sm mp-note">${esc(MP.aiNote)}</p>` : ''}
     ${slotChips(MP.slot, 'mpSlot')}
-    <div class="card pad0 mt8">${MP.res.map((r, i) => {
+    <div class="card pad0 mt12">${MP.res.map((r, i) => {
       const n = mpOf(r.per, r.g), src = r.it ? (r.given ? 'Scanned · your weight' : 'Scanned · Gemini guessed the weight') : 'Gemini estimate';
       return `<div class="mp-it">
         <div class="mp-top"><span class="t">${esc(r.name)}${r.conf === 'low' && !r.given ? '<span class="tag chk">check</span>' : ''}</span>
@@ -260,8 +260,8 @@ function mpReview() {
           <button class="circ" data-a="mpStep" data-i="${i}" data-d="1" aria-label="More ${esc(r.name)}">${ic('plus', 'sm')}</button></span></div>
       </div>`;
     }).join('')}</div>
-    <div id="mp-sum" class="mt12">${mpSum(t)}</div>
-    <div class="row mt16"><button class="btn" data-a="mpRetake">Retake</button><button class="btn pri grow" data-a="mpSave">Add to ${esc(slotName(MP.slot))}</button></div>`;
+    <div id="mp-sum" class="mt16">${mpSum(t)}</div>
+    <div class="row am-go"><button class="btn" data-a="mpRetake">Retake</button><button class="btn pri grow" data-a="mpSave">Add to ${esc(slotName(MP.slot))}</button></div>`;
 }
 const mpSum = t => `<div class="macro4 num"><div><b>${Math.round(t.kcal)}</b><span>kcal total</span></div><div style="--c:${CLR.p}"><b>${r0(t.p)}</b><span>protein</span></div><div style="--c:${CLR.c}"><b>${r0(t.c)}</b><span>carbs</span></div><div style="--c:${CLR.fat}"><b>${r0(t.fat)}</b><span>fat</span></div></div>`;
 function mpLive() {
