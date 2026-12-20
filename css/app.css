@@ -12,6 +12,9 @@ html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;sc
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;overscroll-behavior-y:none;padding-bottom:calc(var(--tab) + var(--sb) + 28px);-webkit-font-smoothing:antialiased}
 body.pill-on{padding-bottom:calc(var(--tab) + var(--sb) + 100px)}
 body.lock{overflow:hidden}
+/* no scrollbars or scroll indicators anywhere: the page and the sheets still scroll */
+*{scrollbar-width:none}
+::-webkit-scrollbar{display:none;width:0;height:0}
 main{max-width:640px;margin:0 auto;padding:calc(var(--st) + 14px) max(14px,env(safe-area-inset-right,0px)) 0 max(14px,env(safe-area-inset-left,0px))}
 h1,h2,h3,p{margin:0;font-weight:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
