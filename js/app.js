@@ -75,7 +75,7 @@ window.addEventListener('pagehide', () => { if (S.active) putKV('active', S.acti
   render(); window.bootDone?.();
   setInterval(tick, 250);
   if (S.active) wake(true);
-  if ('serviceWorker' in navigator && !IN_FRAME && /^https?:$/.test(location.protocol)) swSetup();
+  if (canUpdate()) swSetup();
   if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
 })();
 
@@ -84,15 +84,41 @@ function swSetup() {
   const sw = navigator.serviceWorker; let ctl = sw.controller;
   // the first install also changes the controller; only a change from an older version means new files
   sw.addEventListener('controllerchange', () => { const was = ctl; ctl = sw.controller; if (was) updateReady(); });
+  sw.ready.then(appVersion);
   sw.register('sw.js').then(reg => {
     // fetch the label reader ahead (once, 17.5 MB), unless the phone asks to save data or cannot run it
     sw.ready.then(r => setTimeout(() => { if (!navigator.connection?.saveData && simdOK()) r.active?.postMessage({ type: 'ocr', files: OCR_FILES }); }, 8000));
-    // an installed app can stay open for days: look for an update when it comes back to the front, at most once an hour
+    // an installed app can stay open for days, and on iPhone coming back to it does not restart it:
+    // look for an update each time it comes back to the front, at most once a minute
     let last = Date.now();
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > 36e5) { last = Date.now(); reg.update().catch(() => {}); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > 6e4) { last = Date.now(); reg.update().catch(() => {}); } });
   }).catch(() => {});
 }
+// the version this page runs: the name of the cache it was served from, such as ft-v25.
+// While a new version installs, its cache is there too, so the page's own is the oldest one.
+let APPV = '', UPD_READY = false;
+const canUpdate = () => 'serviceWorker' in navigator && !IN_FRAME && /^https?:$/.test(location.protocol);
+async function appVersion() {
+  if (APPV) return;
+  try { APPV = (await caches.keys()).filter(k => /^ft-v\d+$/.test(k)).sort((a, b) => a.slice(4) - b.slice(4))[0] || ''; } catch { APPV = ''; }
+  const d = $('#app-ver'); if (d) d.textContent = verText();
+}
+const verText = () => UPD_READY ? 'A new version is ready: tap Reload' : APPV ? `You have version ${APPV.slice(4)}` : 'Looks for a new version of the app';
+A.updCheck = async el => {
+  if (UPD_READY) { updateReady(); return; } // it came already; Later only hid the bar
+  const d = el.querySelector('.d'); if (el.disabled) return;
+  let reg = null; try { reg = await navigator.serviceWorker?.getRegistration(); } catch { /* none */ }
+  if (!reg) { toast('Updates come with the installed app'); return; }
+  el.disabled = true; d.textContent = 'Checking…';
+  try {
+    await reg.update();
+    if (reg.installing || reg.waiting) d.textContent = 'Getting the new version…'; // the bar shows when it is ready
+    else { d.textContent = verText(); toast(`You have the newest version${APPV ? ` (${APPV.slice(4)})` : ''}`); }
+  } catch { d.textContent = verText(); toast(navigator.onLine === false ? 'You are offline. Connect to check for updates.' : 'Could not check for updates. Try again later.'); }
+  finally { el.disabled = false; }
+};
 function updateReady() {
+  UPD_READY = true; const d = $('#app-ver'); if (d) d.textContent = verText();
   $('#upd').innerHTML = `<div class="toast" role="status">${ic('cycle')}<span class="msg">New version ready</span><button class="later" data-a="updLater">Later</button><button data-a="updReload">Reload</button></div>`;
 }
 // a workout in progress is saved first and comes back after the reload

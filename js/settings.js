@@ -49,7 +49,8 @@ VIEWS.settings = () => {
     ${S.foods.some(f => f.seed) || S.templates.some(t => t.seed) ? `<button class="li" data-a="clearSeed">${ic('trash')}<span class="t">Remove example foods and template</span></button>` : ''}
     <button class="li red" data-a="resetAll">${ic('warn')}<span class="t">Reset all data</span></button>
   </div>
-  <p class="muted xs" style="margin:6px 4px 0">${Store.kind === 'idb' ? 'Saved on this device only (IndexedDB). Back up now and then.' : Store.kind === 'ls' ? 'Saved on this device only (local storage). Back up now and then.' : 'This browser blocks storage here, so data is lost when the page closes. Open the installed app instead.'} ${S.foods.length} foods · ${S.entries.length} food entries · ${doneWorkouts().length} workouts · ${S.weights.length} weigh-ins.</p>`;
+  <p class="muted xs" style="margin:6px 4px 0">${Store.kind === 'idb' ? 'Saved on this device only (IndexedDB). Back up now and then.' : Store.kind === 'ls' ? 'Saved on this device only (local storage). Back up now and then.' : 'This browser blocks storage here, so data is lost when the page closes. Open the installed app instead.'} ${S.foods.length} foods · ${S.entries.length} food entries · ${doneWorkouts().length} workouts · ${S.weights.length} weigh-ins.</p>
+  ${canUpdate() ? `<div class="list mt16"><button class="li" data-a="updCheck">${ic('cycle')}<span class="t">Check for updates<span class="d" id="app-ver">${verText()}</span></span></button></div>` : ''}`;
 };
 
 // ---------- units ----------
