@@ -20,33 +20,38 @@
 /* start screen (see the script under it): kept here so it shows before anything else */
 #boot{position:fixed;inset:0;z-index:1000;background:#000;display:grid;place-items:center;transition:opacity .3s ease;will-change:opacity}
 #boot.out{opacity:0;pointer-events:none}
-#boot canvas{width:calc(min(56vw,240px) * 560 / 512);height:auto}
+#boot .ring{--u:calc(min(56vw,240px) / 512);position:relative;width:calc(var(--u) * 512);height:calc(var(--u) * 512)}
+#boot svg{position:absolute;inset:0;width:100%;height:100%}
+/* a lit tick: 8 × 64 of the ring's 512 units, centred 164 out; the glow is the app ring's neon (blur = 2 × σ) */
+#boot i{position:absolute;left:50%;top:50%;width:calc(var(--u) * 8);height:calc(var(--u) * 64);margin:calc(var(--u) * -32) 0 0 calc(var(--u) * -4);background:#ff5a0a;opacity:0;will-change:opacity;
+  box-shadow:0 0 calc(var(--u) * 11) #ff5a0a,0 0 calc(var(--u) * 11) #ff5a0a,0 0 calc(var(--u) * 37) #ff5a0a,0 0 calc(var(--u) * 37) #ff5a0a}
 </style>
 </head>
 <body>
-<div id="boot" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><canvas width="560" height="560" aria-hidden="true"></canvas></div>
+<div id="boot" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ring"><svg viewBox="0 0 512 512" aria-hidden="true"><g stroke="#262626" stroke-width="8"></g></svg></div></div>
 <script>
 /* Start screen: the kcal ring lights up one tick at a time as the app really loads, then fades out.
    Progress: the script files below (55 %), the fonts (10 %), then the saved data and the first screen (35 %,
-   reported by boot() in js/app.js). The ring follows that number at an even pace: never faster than a full ring
-   in FILL ms, and slower when loading is slower. While files download side by side it creeps on slowly, up to
-   90 %, and it is never full before the app is ready.
-   It is drawn on a canvas, adding only the new tick each frame. Redrawing a blurred SVG ring for every tick,
-   and closing gaps in big steps after a busy moment, made it stutter. */
+   reported by boot() in js/app.js). The ring follows that number: never faster than a full ring in FILL ms,
+   slower when loading is slower. While files download side by side it creeps on slowly, up to 90 %.
+   Each lit tick is its own element that fades in by a Web Animation. The browser runs those off the main
+   thread, so the ring keeps moving while the app is busy starting up. The code below only changes their speed.
+   Drawing every frame from script made the ring stop and start on a phone. */
 (function () {
-  var N = 60, NS = 14 /* script files at the end of this page */, FILL = 1100 /* ms, the fastest full ring */, HOLD = 220 /* ms full before fading */;
-  var el = document.getElementById('boot'), cv = el.firstChild, x = cv.getContext('2d');
-  // the canvas is 560 units with the 512-unit ring in the middle, so the glow is not cut off
-  var px = Math.round(cv.getBoundingClientRect().width * (window.devicePixelRatio || 1)) || 560, k = px / 560;
-  cv.width = cv.height = px; x.setTransform(k, 0, 0, k, 24 * k, 24 * k); x.lineWidth = 8;
-  var T = [];
-  for (var i = 0; i < N; i++) { var a = (-90 + i / N * 360) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); T.push([256 + 132 * c, 256 + 132 * s, 256 + 196 * c, 256 + 196 * s]); }
-  function line(t) { x.beginPath(); x.moveTo(t[0], t[1]); x.lineTo(t[2], t[3]); x.stroke(); }
-  x.strokeStyle = '#262626'; T.forEach(line);
-  // the neon of the ring in the app: two wide blurs, two narrow ones, then the sharp tick (shadowBlur is 2 × σ, in device pixels)
-  var GLOW = [18.4, 18.4, 5.6, 5.6, 0];
-  function light(t) { x.strokeStyle = x.shadowColor = '#ff5a0a'; for (var g = 0; g < GLOW.length; g++) { x.shadowBlur = 2 * GLOW[g] * k; line(t); } x.shadowBlur = 0; }
-  var part = { s: 0, f: 0, d: 0 }, target = 0, shown = 0, v = 0, creep = 0, on = 0, done = false, last = performance.now();
+  var N = 60, NS = 14 /* script files at the end of this page */, FILL = 1100 /* ms, the fastest full ring */,
+      FADE = 90 /* ms each tick takes to light */, HOLD = 220 /* ms full before fading out */, STEP = FILL / N;
+  var el = document.getElementById('boot'), ring = el.firstChild;
+  if (!ring.animate) { window.bootStep = window.bootDone = function () {}; el.remove(); return; }
+  var g = ring.querySelector('g'), ns = 'http://www.w3.org/2000/svg', A = [];
+  for (var i = 0; i < N; i++) {
+    var a = (-90 + i / N * 360) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), l = document.createElementNS(ns, 'line');
+    l.setAttribute('x1', (256 + 132 * c).toFixed(1)); l.setAttribute('y1', (256 + 132 * s).toFixed(1));
+    l.setAttribute('x2', (256 + 196 * c).toFixed(1)); l.setAttribute('y2', (256 + 196 * s).toFixed(1)); g.appendChild(l);
+    var t = document.createElement('i'); t.style.transform = 'rotate(' + i * 360 / N + 'deg) translateY(calc(var(--u) * -164))'; ring.appendChild(t);
+    A.push(t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, delay: i * STEP, fill: 'both' }));
+  }
+  var clock = A[N - 1]; // the last tick's animation runs the whole time; its current time says how far the ring is
+  var part = { s: 0, f: 0, d: 0 }, target = 0, creep = 0, r = 1, rate = 1, done = false, last = performance.now();
   function set() { target = Math.max(target, Math.min(1, 0.55 * part.s + 0.1 * part.f + 0.35 * part.d)); }
   window.bootStep = function (k, v) { part[k] = Math.max(part[k], v); set(); };
   window.bootDone = function () { done = true; target = 1; };
@@ -55,17 +60,20 @@
   document.addEventListener('DOMContentLoaded', function () { window.bootStep('s', 1); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { window.bootStep('f', 1); }); else window.bootStep('f', 1);
   setTimeout(window.bootDone, 8000); // never stay in the way if something goes wrong
+  function speed(v) {
+    if (v === rate) return; rate = v;
+    for (var i = 0; i < N; i++) if (A[i].playState !== 'finished') { if (A[i].updatePlaybackRate) A[i].updatePlaybackRate(v); else A[i].playbackRate = v; }
+  }
   function frame(now) {
-    var dt = Math.min(50, now - last), top = N / FILL; last = now;
+    var dt = Math.min(50, now - last); last = now;
     creep += dt / 1000 * 8 * Math.max(0, 1 - creep / (N * 0.9)); // about 8 ticks a second at first, slowing down
-    var want = Math.max(target * N, done ? 0 : creep);
-    // the speed eases toward what is needed, so after a busy moment the ring carries on instead of jumping
-    var vd = done ? top : Math.min(top, Math.max(0, want - shown) / 250);
-    v += (vd - v) * (1 - Math.exp(-dt / 120));
-    shown = Math.min(want, shown + v * dt);
-    for (; on < Math.floor(shown + 1e-6) && on < N; on++) light(T[on]);
-    el.setAttribute('aria-valuenow', String(Math.round(on / N * 100)));
-    if (done && on >= N) { setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 300); }, HOLD); return; }
+    var p = (clock.currentTime || 0) / STEP, allowed = done ? N * 2 : Math.min(N * 0.9, Math.max(target * N, creep));
+    // full speed while well behind the loading, easing to a stop as the ring catches up with it
+    var want = done ? 1 : Math.max(0, Math.min(1, (allowed - p) / 14));
+    r += (want - r) * (1 - Math.exp(-dt / 120));
+    speed(want === 1 && r > 0.97 ? 1 : Math.round(r * 20) / 20);
+    el.setAttribute('aria-valuenow', String(Math.round(Math.min(N, Math.max(0, p - FADE / STEP + 1)) / N * 100)));
+    if (done && clock.playState === 'finished') { setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 300); }, HOLD); return; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
