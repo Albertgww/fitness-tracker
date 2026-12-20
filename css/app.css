@@ -2,7 +2,7 @@
    even-width numbers, sentence-case labels, orange for energy and green for training, thin solid dividers, large targets */
 @font-face{font-family:"Inter Tight";font-style:normal;font-weight:100 900;font-display:swap;src:url(../vendor/fonts/inter-tight-latin-wght-normal.woff2) format("woff2")}
 :root{color-scheme:dark;--bg:#000;--card:#121212;--card2:#1c1c1c;--sheet:#161616;--cell:#232323;--cell2:#333;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--ink:#fff;--ink2:#8a8a8a;--ink3:#575757;--bad:#ff3b30;--badbg:#2b0d0a;
-  --kc:#ff5a0a;--tr:#3ddc6a;--bd:#fff;--gold:#ffd60a;--rest:#ff5a0a;--r:16px;--rs:12px;--tab:56px;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);
+  --kc:#ff5a0a;--tr:#3ddc6a;--bd:#fff;--gold:#ffd60a;--rest:#ff5a0a;--r:16px;--rs:12px;--tab:56px;--sb:env(safe-area-inset-bottom,0px);--tb:max(0px,calc(var(--sb) - 20px));--st:env(safe-area-inset-top,0px);
   --font:"Inter Tight",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--fd:var(--font);
   --fm:var(--font);--fr:var(--font);
   --dl:linear-gradient(rgba(255,255,255,.09),rgba(255,255,255,.09));--cardbg:var(--card)}
@@ -12,12 +12,12 @@
 html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);height:100%;overflow:hidden;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
 #scroll{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-padding-top:80px}
-body.pill-on main{padding-bottom:calc(var(--tab) + var(--sb) + 100px)}
+body.pill-on main{padding-bottom:calc(var(--tab) + var(--tb) + 100px)}
 body.lock #scroll{overflow:hidden}
 /* no scrollbars or scroll indicators anywhere: the page and the sheets still scroll */
 *{scrollbar-width:none}
 ::-webkit-scrollbar{display:none;width:0;height:0}
-main{max-width:640px;margin:0 auto;padding:calc(var(--st) + 14px) max(16px,env(safe-area-inset-right,0px)) calc(var(--tab) + var(--sb) + 28px) max(16px,env(safe-area-inset-left,0px))}
+main{max-width:640px;margin:0 auto;padding:calc(var(--st) + 14px) max(16px,env(safe-area-inset-right,0px)) calc(var(--tab) + var(--tb) + 28px) max(16px,env(safe-area-inset-left,0px))}
 h1,h2,h3,p{margin:0;font-weight:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:manipulation;text-align:inherit}
@@ -157,8 +157,8 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .stepper{display:flex;align-items:center;gap:4px;flex:none}
 .stepper b{min-width:30px;text-align:center;font-size:20px;font-family:var(--fr)}
 
-/* tab bar */
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(10,10,10,.9);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:0 max(6px,env(safe-area-inset-right,0px)) var(--sb) max(6px,env(safe-area-inset-left,0px))}
+/* tab bar: the words sit partly in the home indicator area (--tb is 20 px less than it), so no empty band shows under them */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(10,10,10,.9);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:0 max(6px,env(safe-area-inset-right,0px)) var(--tb) max(6px,env(safe-area-inset-left,0px))}
 .tabs button{flex:1;max-width:150px;height:var(--tab);display:flex;align-items:center;justify-content:center;color:#6f6f6f;font:700 17px/1 var(--fd);letter-spacing:-.01em}
 .tabs button .ic{display:none}
 .tabs button.on{color:#fff}
@@ -516,7 +516,7 @@ span.ss-last{background:none}
 .ex.mini.fin .t{color:var(--ink2)}
 .ex.mini.skip .t{color:var(--ink3);text-decoration:line-through}
 .ex.mini .rrow{margin:0 0 10px}
-.restpill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab) + var(--sb) + 12px);z-index:29;background:rgba(30,30,30,.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;border-radius:999px;display:flex;align-items:center;gap:2px;padding:5px 6px;box-shadow:0 12px 34px rgba(0,0,0,.8);max-width:calc(100vw - 20px)}
+.restpill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab) + var(--tb) + 12px);z-index:29;background:rgba(30,30,30,.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;border-radius:999px;display:flex;align-items:center;gap:2px;padding:5px 6px;box-shadow:0 12px 34px rgba(0,0,0,.8);max-width:calc(100vw - 20px)}
 .restpill .rp-main{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 8px 0 14px}
 .rp-l{font-size:13px;font-weight:600;color:var(--rest);white-space:nowrap}
 .rp-t{font-size:24px;font-weight:800;font-family:var(--fd);letter-spacing:-.025em;min-width:58px;white-space:nowrap}
@@ -704,8 +704,8 @@ details summary{cursor:pointer;color:var(--ink2);font-weight:600;min-height:44px
 .sheet .swipe-fg{background:var(--card2)}
 
 /* toast */
-.toast-wrap{position:fixed;left:0;right:0;bottom:calc(var(--tab) + var(--sb) + 12px);z-index:70;display:flex;justify-content:center;pointer-events:none;padding:0 12px}
-body.pill-on .toast-wrap{bottom:calc(var(--tab) + var(--sb) + 78px)}
+.toast-wrap{position:fixed;left:0;right:0;bottom:calc(var(--tab) + var(--tb) + 12px);z-index:70;display:flex;justify-content:center;pointer-events:none;padding:0 12px}
+body.pill-on .toast-wrap{bottom:calc(var(--tab) + var(--tb) + 78px)}
 body.lock .toast-wrap{bottom:calc(var(--sb) + 16px)}
 /* a new version is ready: stays at the top until Reload or Later */
 .upd-wrap{position:fixed;left:0;right:0;top:calc(var(--st) + 10px);z-index:75;display:flex;justify-content:center;pointer-events:none;padding:0 12px}
