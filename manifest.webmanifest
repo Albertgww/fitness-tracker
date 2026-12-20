@@ -1,7 +1,7 @@
 {
   "name": "Fitness tracker",
   "short_name": "Fitness",
-  "description": "Macro and workout tracker that works offline. All data stays on this device.",
+  "description": "Macro and workout tracker that works offline. Your log stays on this device.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -649,6 +649,24 @@ details summary{cursor:pointer;color:var(--ink2);font-weight:600;min-height:44px
 .src-note{font-size:13px;color:var(--ink2);border:1px dashed rgba(255,90,10,.45);border-radius:var(--rs);padding:10px 14px;margin-bottom:14px;line-height:1.45}
 /* reading a nutrition label: the photo beside the note, tap to see it large */
 .src-note::after{content:'';display:block;clear:both}
+/* meal photo */
+.mp-in .t{min-width:0}
+.mp-w{width:96px;flex:none}
+.mp-it{padding:8px 0 10px;border-top:1px solid transparent;border-image:var(--dl) 1}
+.mp-it:first-child{border-top:0}
+.mp-top{display:flex;align-items:flex-start;gap:8px}
+.mp-top .t{flex:1;min-width:0;font-weight:600;padding-top:2px}
+.mp-src{font-size:13px;color:var(--ink2);margin:-6px 44px 6px 0}
+.mp-bot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mp-k{font-size:16px;font-weight:600;flex:none}
+.mp-bot .stepper .unit-in{width:88px}
+.mp-bot .stepper .in{text-align:center;padding-left:6px}
+.tag.chk{color:#000;background:#ffb020;border-color:#ffb020}
+.mp-note{margin:0 0 8px;color:#fff}
+.mp-key{margin-bottom:14px}
+.mp-steps{margin:8px 0 10px;padding-left:20px;color:var(--ink2);line-height:1.5}
+.mp-steps a{color:#fff}
+.btn.dis{opacity:.4;pointer-events:none}
 .lb-thumb{float:right;width:64px;height:64px;object-fit:cover;border-radius:8px;margin:0 0 6px 10px;border:1px solid var(--line);cursor:zoom-in}
 .lb-thumb.big{float:none;display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:0 0 10px;cursor:zoom-out}
 .lbl-row{margin:4px 0 8px}.lbl-row .lbl{margin:0}.lbl-row .chip.sm{min-height:44px}

@@ -60,7 +60,7 @@ html{background:#000}
    icon zooms open. The ring then fades in (FADE_IN ms, after SHOW ms), and the ticks start to light as it is
    fully there, by when the app has done its heaviest start-up work. */
 (function () {
-  var N = 60, NS = 14 /* script files at the end of this page */, FILL = 1100 /* ms, the fastest full ring */,
+  var N = 60, NS = 15 /* script files at the end of this page */, FILL = 1100 /* ms, the fastest full ring */,
       FADE = 90 /* ms each tick takes to light */, HOLD = 220 /* ms full before fading out */, STEP = FILL / N,
       SHOW = 200 /* ms of black */, FADE_IN = 400 /* ms the ring takes to fade in */, START = SHOW + FADE_IN - 50 /* ms when the first tick lights */;
   var el = document.getElementById('boot'), ring = el.firstChild;
@@ -124,6 +124,7 @@ html{background:#000}
 <script src="js/food.js"></script>
 <script src="js/scan.js"></script>
 <script src="js/label.js"></script>
+<script src="js/photo.js"></script>
 <script src="js/workout.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/goal.js"></script>
