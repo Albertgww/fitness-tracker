@@ -10,6 +10,8 @@ const VIEWS = {};
 const selDate = () => UI.date || today();
 const finePointer = () => matchMedia('(pointer: fine)').matches;
 
+// the content scrolls in #scroll, not the page (see app.css)
+function toTop(smooth) { $('#scroll')?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); }
 function render() {
   const ae = document.activeElement, main = $('#main');
   const fid = ae && ae.id && main.contains(ae) ? ae.id : null;

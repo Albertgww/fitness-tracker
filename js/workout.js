@@ -170,7 +170,7 @@ function makeItem(exId, tSets, tReps, tHi, cue) {
 function startWorkout(items, name, tplId) {
   if (S.active) { UI.tab = 'workout'; render(); toast('Finish or discard the current workout first'); return; }
   S.active = { id: 'w-' + uid(), date: today(), start: Date.now(), end: null, name, tplId: tplId || null, notes: '', items };
-  saveActive(true); UI.tab = 'workout'; render(); window.scrollTo(0, 0); wake(true);
+  saveActive(true); UI.tab = 'workout'; render(); toTop(); wake(true);
 }
 A.startW = el => {
   const t = S.templates.find(x => x.id === el?.dataset?.id);
@@ -398,7 +398,7 @@ A.finishW = async () => {
   put('workouts', fin);
   for (const q of S.workouts.filter(x => x.quick && x.date === fin.date)) del('workouts', q.id); // a real workout replaces a gym-day check-in
   S.active = null; putKV('active', null); clearTimeout(saveAT); if (!w.editOf) Timer.stop(); wake(false);
-  render(); window.scrollTo(0, 0); showSummary(fin, !!w.editOf);
+  render(); toTop(); showSummary(fin, !!w.editOf);
 };
 function discardNow() { const bak = S.active; S.active = null; putKV('active', null); clearTimeout(saveAT); wake(false); render(); toast(bak.editOf ? 'Changes discarded' : 'Workout discarded', { undo: () => { if (!S.active) { S.active = bak; putKV('active', bak); } } }); }
 A.discardW = async () => { if (await ask({ title: S.active.editOf ? 'Discard changes?' : 'Discard workout?', text: S.active.editOf ? 'The saved workout stays as it was.' : 'Nothing from this session is saved.', ok: 'Discard', danger: true })) discardNow(); };
@@ -451,7 +451,7 @@ A.editW = el => {
   if (S.active) { toast('Finish or discard the current workout first'); return; }
   S.active = { ...clone(w), editOf: w.id, id: 'edit-' + uid() };
   S.active.items.forEach(it => { it.act = -1; });
-  saveActive(true); SHEETS.slice().forEach(s => closeSheet(s, true)); UI.tab = 'workout'; render(); window.scrollTo(0, 0);
+  saveActive(true); SHEETS.slice().forEach(s => closeSheet(s, true)); UI.tab = 'workout'; render(); toTop();
 };
 A.delW = el => {
   const w = S.workouts.find(x => x.id === el.dataset.id); if (!w) return;

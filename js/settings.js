@@ -199,6 +199,6 @@ A.resetAll = async () => {
   const bak = clone(snapshotAll());
   for (const k of ARR) S[k] = []; S.days = {}; S.active = null; S.timer = null; S.set = null; S.meta = {};
   await Store.replaceAll(); seedBase(); migrate(); await Store.replaceAll(); wake(false);
-  UI.date = null; UI.tab = 'macros'; UI.mac = 'day'; render(); window.scrollTo(0, 0);
+  UI.date = null; UI.tab = 'macros'; UI.mac = 'day'; render(); toTop();
   toast('All data deleted', { undo: () => restoreAll(bak).then(refreshAll), ms: 8000 });
 };

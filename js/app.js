@@ -10,7 +10,7 @@ document.addEventListener('click', e => {
   try { f(el, e); } catch (err) { console.error(err); toast('Something went wrong'); }
 });
 // iOS: a tap while the page is still scrolling or bouncing back only stops the scroll, and no click follows.
-// The tab bar and the rest pill act on the touch itself, so they answer the first tap. The page keeps its bounce.
+// The tab bar and the rest pill sit outside the scrolling content (#scroll), and also act on the touch itself, so they answer the first tap.
 function fastTap(box) {
   let t0 = null;
   const at = t => document.elementFromPoint(t.clientX, t.clientY)?.closest('[data-a]');

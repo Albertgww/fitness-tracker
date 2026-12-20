@@ -2,7 +2,7 @@
 /* Fitness tracker · Macros tab: the day (week strip, summary, meals, weigh-in) and nutrition and bodyweight trends */
 
 VIEWS.macros = () => `${demoNote()}${banner()}${UI.mac === 'trends' ? macTrends() : macDay()}`;
-A.macView = el => { UI.mac = el.dataset.v; render(); window.scrollTo(0, 0); };
+A.macView = el => { UI.mac = el.dataset.v; render(); toTop(); };
 
 function macDay() {
   const d = selDate(), t = dayTargets(d), tot = dayTotals(d);
@@ -104,8 +104,8 @@ function weightCard(d) {
 // ---------- actions ----------
 A.tab = el => {
   const v = el.dataset.v;
-  if (v === UI.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  UI.tab = v; render(); window.scrollTo(0, 0);
+  if (v === UI.tab) { toTop(true); return; }
+  UI.tab = v; render(); toTop();
   if (v === 'workout' && S.active) wake(true);
 };
 A.daySel = el => { const d = el.dataset.v; UI.date = d === today() ? null : d; render(); };
