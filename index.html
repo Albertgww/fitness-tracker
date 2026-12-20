@@ -20,7 +20,7 @@
 /* start screen (see the script under it): kept here so it shows before anything else */
 #boot{position:fixed;inset:0;z-index:1000;background:#000;display:grid;place-items:center;transition:opacity .3s ease;will-change:opacity}
 #boot.out{opacity:0;pointer-events:none}
-#boot .ring{--u:calc(min(56vw,240px) / 512);position:relative;width:calc(var(--u) * 512);height:calc(var(--u) * 512)}
+#boot .ring{--u:calc(min(56vw,240px) / 512);position:relative;opacity:0;width:calc(var(--u) * 512);height:calc(var(--u) * 512)}
 #boot svg{position:absolute;inset:0;width:100%;height:100%}
 /* a lit tick: 8 × 64 of the ring's 512 units, centred 164 out; the glow is the app ring's neon (blur = 2 × σ) */
 #boot i{position:absolute;left:50%;top:50%;width:calc(var(--u) * 8);height:calc(var(--u) * 64);margin:calc(var(--u) * -32) 0 0 calc(var(--u) * -4);background:#ff5a0a;opacity:0;will-change:opacity;
@@ -36,19 +36,23 @@
    slower when loading is slower. While files download side by side it creeps on slowly, up to 90 %.
    Each lit tick is its own element that fades in by a Web Animation. The browser runs those off the main
    thread, so the ring keeps moving while the app is busy starting up. The code below only changes their speed.
-   Drawing every frame from script made the ring stop and start on a phone. */
+   Drawing every frame from script made the ring stop and start on a phone.
+   The ring shows only after DELAY ms of plain black. In that time the phone settles the screen and the app
+   does its heaviest start-up work, which made the ring jitter when it showed at once. */
 (function () {
   var N = 60, NS = 14 /* script files at the end of this page */, FILL = 1100 /* ms, the fastest full ring */,
-      FADE = 90 /* ms each tick takes to light */, HOLD = 220 /* ms full before fading out */, STEP = FILL / N;
+      FADE = 90 /* ms each tick takes to light */, HOLD = 220 /* ms full before fading out */, STEP = FILL / N,
+      DELAY = 500 /* ms of black before the ring shows */, START = DELAY + 100 /* ms when the first tick lights */;
   var el = document.getElementById('boot'), ring = el.firstChild;
   if (!ring.animate) { window.bootStep = window.bootDone = function () {}; el.remove(); return; }
+  ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: DELAY, fill: 'both' });
   var g = ring.querySelector('g'), ns = 'http://www.w3.org/2000/svg', A = [];
   for (var i = 0; i < N; i++) {
     var a = (-90 + i / N * 360) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), l = document.createElementNS(ns, 'line');
     l.setAttribute('x1', (256 + 132 * c).toFixed(1)); l.setAttribute('y1', (256 + 132 * s).toFixed(1));
     l.setAttribute('x2', (256 + 196 * c).toFixed(1)); l.setAttribute('y2', (256 + 196 * s).toFixed(1)); g.appendChild(l);
     var t = document.createElement('i'); t.style.transform = 'rotate(' + i * 360 / N + 'deg) translateY(calc(var(--u) * -164))'; ring.appendChild(t);
-    A.push(t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, delay: i * STEP, fill: 'both' }));
+    A.push(t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, delay: START + i * STEP, fill: 'both' }));
   }
   var clock = A[N - 1]; // the last tick's animation runs the whole time; its current time says how far the ring is
   var part = { s: 0, f: 0, d: 0 }, target = 0, creep = 0, r = 1, rate = 1, done = false, last = performance.now();
@@ -67,7 +71,7 @@
   function frame(now) {
     var dt = Math.min(50, now - last); last = now;
     creep += dt / 1000 * 8 * Math.max(0, 1 - creep / (N * 0.9)); // about 8 ticks a second at first, slowing down
-    var p = (clock.currentTime || 0) / STEP, allowed = done ? N * 2 : Math.min(N * 0.9, Math.max(target * N, creep));
+    var p = ((clock.currentTime || 0) - START) / STEP, allowed = done ? N * 2 : Math.min(N * 0.9, Math.max(target * N, creep));
     // full speed while well behind the loading, easing to a stop as the ring catches up with it
     var want = done ? 1 : Math.max(0, Math.min(1, (allowed - p) / 14));
     r += (want - r) * (1 - Math.exp(-dt / 120));
