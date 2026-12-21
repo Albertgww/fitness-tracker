@@ -413,5 +413,5 @@ A.feLabel = () => openLabel((r, thumb) => {
   if (!FE) return;
   const n1 = v => v != null ? nstr(v, 1) : '';
   Object.assign(FE, { unit: 'g', _serv: nstr(gOut(r.serving), 1), servingName: r.per === 'serving' ? 'serving' : '', _kcal: n1(r.kcal), _p: n1(r.p), _c: n1(r.c), _fat: n1(r.fat), _fib: n1(r.fib), _src: labelNote(r, thumb) });
-  refreshSheet('foodEd');
+  feBase(); refreshSheet('foodEd');
 });

@@ -1,5 +1,5 @@
 /* Fitness tracker · offline cache. Bump VERSION when any file changes. */
-const VERSION = 'ft-v34';
+const VERSION = 'ft-v35';
 // the label reader's files (vendor/ocr/, about 17.5 MB) live in their own cache, kept across app versions.
 // Rename it when any of them changes.
 const OCR = 'ft-ocr-1';

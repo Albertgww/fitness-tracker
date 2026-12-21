@@ -685,6 +685,7 @@ details summary{cursor:pointer;color:var(--ink2);font-weight:600;min-height:44px
 .btn.dis{opacity:.4;pointer-events:none}
 .lb-thumb{float:right;width:64px;height:64px;object-fit:cover;border-radius:10px;margin:0 0 6px 10px;border:1px solid var(--line);cursor:zoom-in}
 .lb-thumb.big{float:none;display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:0 0 10px;cursor:zoom-out}
+.fe-scl{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;font-size:14px;color:var(--ink2);margin-top:6px}.fe-scl:empty{display:none}.fe-scl .link{min-height:40px;font-size:14px}
 .lbl-row{margin:4px 0 8px}.lbl-row .lbl{margin:0}.lbl-row .chip.sm{min-height:44px}
 .lb-prev img{display:block;width:100%;max-height:46vh;object-fit:contain;border-radius:var(--rs);background:#000}
 .lb-st{display:flex;flex-direction:column;gap:10px;margin:16px 0 6px;font-size:15px}

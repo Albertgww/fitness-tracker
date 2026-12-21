@@ -196,13 +196,44 @@ function openFoodEd(f, o = {}) {
   const shownServ = x => x.unit === 'g' ? nstr(gOut(x.serving), 1) : nstr(x.serving, 2), n1 = v => v != null ? nstr(v, 1) : '';
   const b = f || { id: 'f-' + uid(), kind: 'food', name: o.name || '', unit: 'g', serving: 100, servingName: '', gPerUnit: null, fav: false, ...o.pre };
   FE = { ...b, _serv: shownServ(b), _gpu: b.gPerUnit ? nstr(gOut(b.gPerUnit), 1) : '', _kcal: n1(b.kcal), _p: n1(b.p), _c: n1(b.c), _fat: n1(b.fat), _fib: b.fib ? nstr(b.fib, 1) : '', _bc: b.barcode || '', _src: o.src || '', _log: !!o.log };
+  feBase();
   openSheet({ id: 'foodEd', title: f ? 'Edit food' : 'New food', render: foodEdBody, focus: f || b.name || !finePointer() ? null : '#fe-name' });
 }
+// ---------- the macros follow the serving size ----------
+// A new serving scales the macros that were set for the old one (80 g to 100 g: × 1.25). It always scales from the
+// numbers as they were before the serving changed, so typing 1, 10, 100 ends right. "Keep the old numbers" undoes
+// it, for a serving that was only mistyped. Typing a macro, Read label, a barcode fill or a unit switch starts again
+// from what is there then.
+const FE_M = [['_kcal', 'fe-k'], ['_p', 'fe-p'], ['_c', 'fe-c'], ['_fat', 'fe-f'], ['_fib', 'fe-fib']];
+function feBase() {
+  if (!FE) return;
+  FE._base = { serv: num(FE._serv), raw: Object.fromEntries(FE_M.map(([k]) => [k, FE[k] ?? ''])) }; FE._scl = null;
+  const n = $('#fe-scl'); if (n) n.innerHTML = '';
+}
+function feScale() {
+  const b = FE._base, s = num(FE._serv); if (!b || !(b.serv > 0) || !(s > 0)) return;
+  if (!FE_M.some(([k]) => num(b.raw[k]) > 0)) return; // no macros yet
+  for (const [k, id] of FE_M) {
+    const v = num(b.raw[k]); if (!Number.isFinite(v)) continue; // a blank stays blank: calories then come from the macros
+    FE[k] = s === b.serv ? b.raw[k] : nstr(v * s / b.serv, 1);
+    const el = $('#' + id); if (el) el.value = FE[k];
+  }
+  FE._scl = s === b.serv ? null : { from: b.serv, to: s };
+  const n = $('#fe-scl'); if (n) n.innerHTML = feSclHtml();
+}
+const feAmt = x => FE.unit === 'g' ? `${nstr(x, 1)} ${foodU()}` : `${nstr(x, 2)} ${esc(srvPl(x, FE.servingName || 'unit'))}`;
+const feSclHtml = () => FE?._scl ? `<span>Macros changed to match ${feAmt(FE._scl.to)}. They were for ${feAmt(FE._scl.from)}.</span><button class="link" data-a="feKeep">Keep the old numbers</button>` : '';
+A.feKeep = () => {
+  const b = FE?._base; if (!b) return;
+  for (const [k] of FE_M) FE[k] = b.raw[k];
+  feBase(); refreshSheet('foodEd'); toast('Macros kept as they were');
+};
 function foodEdBody() {
   const u = FE.unit === 'g' ? foodU() : (FE.servingName || 'unit');
   return `${FE._src ? `<div class="src-note">${FE._src}</div>` : ''}<label class="fld"><span>Name</span><input id="fe-name" class="in" value="${esc(FE.name)}" data-on="fe" data-k="name" autocomplete="off" placeholder="e.g. Cottage cheese"></label>
     <div class="lbl">Serving</div>
     <div class="row"><div class="grow">${unitIn('fe-serv', FE._serv, FE.unit === 'g' ? foodU() : 'unit', { dec: 1, on: 'fe', attrs: 'data-k="_serv"', label: 'Serving size' })}</div>${seg('feUnit', [['g', foodU()], ['unit', 'unit']], FE.unit, 'w-auto')}</div>
+    <div class="fe-scl" id="fe-scl" role="status">${feSclHtml()}</div>
     <div class="f2 mt12">
       <label class="fld"><span>Serving name (optional)</span><input id="fe-sn" class="in" value="${esc(FE.servingName || '')}" data-on="fe" data-k="servingName" placeholder="${FE.unit === 'g' ? 'scoop, tbsp' : 'egg, slice'}" autocomplete="off"></label>
       ${FE.unit === 'unit' ? `<label class="fld"><span>Weight of one (optional)</span>${unitIn('fe-gpu', FE._gpu, foodU(), { dec: 1, on: 'fe', attrs: 'data-k="_gpu"', label: 'Weight of one unit' })}</label>` : '<span></span>'}
@@ -224,7 +255,11 @@ function foodEdBody() {
 }
 const feNum = k => { const v = num(FE[k]); return Number.isFinite(v) && v >= 0 ? v : 0; };
 function feAuto() { const k = num(FE._kcal); if (Number.isFinite(k) && k > 0) return ''; const a = feNum('_p') * 4 + feNum('_c') * 4 + feNum('_fat') * 9; return a ? `Calories from macros: ${Math.round(a)} kcal` : 'Leave calories blank to work them out from the macros (4 / 4 / 9).'; }
-I.fe = el => { FE[el.dataset.k] = el.value; const a = $('#fe-auto'); if (a) a.textContent = feAuto(); };
+I.fe = el => {
+  const k = el.dataset.k; FE[k] = el.value;
+  if (k === '_serv') feScale(); else if (FE_M.some(m => m[0] === k)) feBase();
+  const a = $('#fe-auto'); if (a) a.textContent = feAuto();
+};
 C.feFav = el => { FE.fav = el.checked; };
 // A barcode scanned in the editor: the macros typed in stay as they are, and only the name comes from Open Food
 // Facts. A new food with no macros yet takes all of the database's values, as when a food starts from a scan.
@@ -247,7 +282,7 @@ async function feFromCode(fe, code, blank) {
   if (blank && o.has) {
     const n1 = v => v != null ? nstr(v, 1) : '';
     Object.assign(fe, { name: x.name || fe.name, unit: 'g', _serv: nstr(gOut(x.serving), 1), servingName: x.servingName, _gpu: '', _kcal: n1(x.kcal), _p: n1(x.p), _c: n1(x.c), _fat: n1(x.fat), _fib: x.fib ? nstr(x.fib, 1) : '', _src: offNote(o) });
-    refreshSheet('foodEd'); toast('Filled in from Open Food Facts'); return;
+    feBase(); refreshSheet('foodEd'); toast('Filled in from Open Food Facts'); return;
   }
   const old = fe.name || '';
   if (!x.name) { toast('Barcode added. Open Food Facts has no name for it.'); return; }
@@ -259,7 +294,7 @@ async function feFromCode(fe, code, blank) {
 A.feUnit = el => {
   const u = el.dataset.v; if (u === FE.unit) return;
   if (u === 'unit') { FE._gpu = FE._serv; FE._serv = '1'; } else { FE._serv = FE._gpu || nstr(gOut(100), 1); }
-  FE.unit = u; refreshSheet('foodEd');
+  FE.unit = u; feBase(); refreshSheet('foodEd');
 };
 A.feSave = () => {
   const name = (FE.name || '').trim(); if (!name) { shake($('#fe-name')); toast('Give the food a name'); return; }
