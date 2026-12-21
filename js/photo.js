@@ -163,18 +163,18 @@ function mpPrompt(items, note) {
   }).join('\n') : 'None.';
   return `You estimate the food in one meal photo for a calorie and macro log. The person checks and corrects every amount before saving, so give your honest best estimate, not a cautious one.
 
-Products the person scanned before taking the photo, with exact nutrition from the package:
+Foods the person added before taking the photo (scanned products, or foods from their own log), with their nutrition:
 ${scanned}
 
 The person's note: ${note ? `"${note}"` : 'none.'}
 
 Fill in the JSON as follows.
 - items: every food and drink in the photo that will be eaten, one entry per component. Split a mixed dish into its main parts (pasta, sauce, cheese), not one "pasta dish".
-  - A scanned product: set scanned_id to its id (S1, S2 and so on), use its name and copy its values per 100 g. If the person gave its amount, use exactly that for grams. List each scanned product once, even when you cannot see it (it may be mixed in or under other food); then estimate a typical amount for this dish, with confidence low.
-  - Anything else: set scanned_id to "" and give typical values per 100 g for the food as served: cooked weight for cooked foods (cooked rice, cooked pasta, grilled chicken without bone). Never count a scanned product a second time as an unscanned item.
+  - An added food: set scanned_id to its id (S1, S2 and so on), use its name and copy its values per 100 g. If the person gave its amount, use exactly that for grams. List each added food once, even when you cannot see it (it may be mixed in or under other food); then estimate a typical amount for this dish, with confidence low.
+  - Anything else: set scanned_id to "" and give typical values per 100 g for the food as served: cooked weight for cooked foods (cooked rice, cooked pasta, grilled chicken without bone). Never count an added food a second time as another item.
   - grams: the edible weight in this portion as served, without plate, bones, peel or packaging. Drinks: 1 ml = 1 g.
   - Judge size from what is in the photo: a dinner plate is about 26-27 cm across and a side plate about 20 cm; also cutlery, hands, glasses and packages. Think about depth: a heap of rice or a deep bowl holds more than its outline suggests.
-  - Hidden calories: if food looks fried, sauteed, roasted, buttered, dressed or glazed, add the cooking fat or sauce as its own item, such as "olive oil, for frying", with confidence low. Skip this when the note says otherwise or a scanned product already covers it.
+  - Hidden calories: if food looks fried, sauteed, roasted, buttered, dressed or glazed, add the cooking fat or sauce as its own item, such as "olive oil, for frying", with confidence low. Skip this when the note says otherwise or an added food already covers it.
   - confidence: high when the whole portion is clearly visible and it is a well-known food; medium for most estimates; low when it is hidden, mixed in, partly out of view or a guess.
   - basis: a few words on how you judged the amount, such as "fills half a 27 cm plate, about 2 cm deep".
   - Keep kcal_100g at most 900, each macro at most 100 g, and protein + carbs + fat at most 100 g.
@@ -216,26 +216,36 @@ function mpBody() {
   if (MP.step === 'review') return mpReview();
   const key = gemKey(), u = foodU();
   return `${key ? '' : mpKeyCard(true)}
-    <p class="muted sm" style="margin-top:0">Scan the packaged things you used, and add the weight if you know it. Then take a photo of the plate: Gemini estimates the rest, and you check it before it is logged.</p>
-    <div class="card-h mt12"><span class="h3">What went in</span><button class="chip" data-a="mpScan">${ic('barcode', 'sm')}Barcode</button></div>
+    <p class="muted sm" style="margin-top:0">Add what went in: search what you have eaten before, or scan a barcode. Add the weight if you know it. Then take a photo of the plate: Gemini estimates the rest, and you check it before it is logged.</p>
+    <div class="card-h mt12"><span class="h3">What went in</span><span class="row mp-add"><button class="chip" data-a="mpFind">${ic('search', 'sm')}Search</button><button class="chip" data-a="mpScan">${ic('barcode', 'sm')}Barcode</button></span></div>
     <div class="card pad0">${MP.items.length ? MP.items.map((it, i) => `<div class="ing mp-in">
       <span class="t">${esc(it.name)}<span class="s num">${Math.round(it.per.kcal)} kcal per 100 g</span></span>
       <span class="mp-w">${unitIn(`mp-w${i}`, it.g > 0 ? nstr(gOut(it.g), u === 'oz' ? 1 : 0) : '', u, { dec: true, on: 'mpW', attrs: `data-i="${i}"`, ph: 'guess', label: `Weight of ${it.name}` })}</span>
       <button class="icon-btn" data-a="mpDelIn" data-i="${i}" aria-label="Remove ${esc(it.name)}">${ic('x', 'sm')}</button></div>`).join('')
-      : '<div class="empty" style="padding:14px 0">Nothing scanned. That is fine: Gemini can estimate everything from the photo.</div>'}</div>
+      : '<div class="empty" style="padding:14px 0">Nothing added. That is fine: Gemini can estimate everything from the photo.</div>'}</div>
     <div class="muted xs mt8">Leave the weight empty and Gemini guesses it.</div>
     <label class="fld mt12"><span>Note (optional)</span><input id="mp-note" class="in" value="${esc(MP.note)}" data-on="mpNote" autocomplete="off" maxlength="200" placeholder="e.g. fried in butter, 2 eggs"></label>
     ${MP.err ? `<div class="warnline">${ic('warn', 'sm')}<span>${esc(MP.err)}</span></div>` : ''}
     <label class="btn pri block mt16 ${key ? '' : 'dis'}">${ic('camera', 'sm')}Take photo of the meal<input type="file" accept="image/*" capture="environment" class="hide" data-ch="mpFile" ${key ? '' : 'disabled'}></label>
     <label class="btn block mt8 ${key ? '' : 'dis'}">${ic('image', 'sm')}Choose a photo<input type="file" accept="image/*" class="hide" data-ch="mpFile" ${key ? '' : 'disabled'}></label>
-    <div class="muted xs mt12">The photo, your note and the names of what you scanned go to Google's Gemini. On the free tier Google may use them to improve its products, so don't photograph anything personal.</div>`;
+    <div class="muted xs mt12">The photo, your note and the names and values of what you added go to Google's Gemini. On the free tier Google may use them to improve its products, so don't photograph anything personal.</div>`;
 }
 
+// what went in, from your own foods: a saved food or meal, or food logged before (see loggedFoods)
+A.mpFind = () => { if (MP) openPicker({ mp: true, slot: MP.slot, date: MP.date }); };
+function mpPick(f) {
+  const st = MP; closeSheet(sheetById('picker'), true); if (!st) return;
+  const key = f.logged ? f.id : 'F:' + f.id;
+  if (st.items.some(it => it.key === key || (f.barcode && it.code === f.barcode))) { toast('Already in the list'); return; }
+  st.items.push({ sid: 'S' + (st.items.length + 1), key, code: f.barcode || null, g: 0, name: f.name, food: f.logged ? null : f, logged: f.logged ? f : null, per: per100(f) });
+  st.err = ''; refreshSheet('mphoto');
+}
 // scanned products: a food saved before is used as it is; a new one comes from Open Food Facts
 A.mpScan = () => openScan(mpCode);
 async function mpCode(code) {
   const st = MP; if (!st) return;
   if (st.items.some(it => it.code === code)) { toast('Already in the list'); return; }
+  if (st.items.some(it => it.food && it.food.barcode === code)) { toast('Already in the list'); return; }
   const own = S.foods.find(f => f.barcode === code && !f.hidden && f.kind !== 'recipe');
   const add = it => { if (MP !== st) return; st.items.push({ sid: 'S' + (st.items.length + 1), code, g: 0, ...it }); st.err = ''; refreshSheet('mphoto'); };
   if (own) { add({ name: own.name, food: own, per: per100(own) }); return; }
@@ -315,7 +325,7 @@ function mpReview() {
     ${MP.aiNote ? `<p class="sm mp-note">${esc(MP.aiNote)}</p>` : ''}
     ${slotChips(MP.slot, 'mpSlot')}
     <div class="card pad0 mt12">${MP.res.map((r, i) => {
-      const n = mpOf(r.per, r.g), src = r.it ? (r.given ? 'Scanned · your weight' : 'Scanned · Gemini guessed the weight') : 'Gemini estimate';
+      const n = mpOf(r.per, r.g), src = r.it ? `${r.it.key ? 'Your food' : 'Scanned'} · ${r.given ? 'your weight' : 'Gemini guessed the weight'}` : 'Gemini estimate';
       return `<div class="mp-it">
         <div class="mp-top"><span class="t">${esc(r.name)}${r.conf === 'low' && !r.given ? '<span class="tag chk">check</span>' : ''}</span>
           <button class="icon-btn" data-a="mpDel" data-i="${i}" aria-label="Remove ${esc(r.name)}">${ic('x', 'sm')}</button></div>
@@ -356,7 +366,7 @@ A.mpSave = () => {
   rows.forEach((r, i) => {
     let e;
     if (r.it) {
-      let f = r.it.food;
+      let f = r.it.food || r.it.logged;
       if (!f) { f = S.foods.find(x => x.barcode === r.it.code && !x.hidden) || r.it.newFood; if (f === r.it.newFood && !foods.includes(f)) foods.push(f); }
       e = makeEntry(f, r.g, 'g', st.date, st.slot);
     } else {
@@ -402,5 +412,5 @@ A.gkSave = async from => {
 };
 A.gkOpen = () => openSheet({ id: 'gemKey', title: 'AI', render: () => `${gemKey() ? `<p class="sm" style="margin-top:0">A key is saved on this phone. Paste a new one to replace it.</p>` : ''}${mpKeyCard(false)}
   ${gemKey() ? `<button class="btn danger block mt12" data-a="gkDel">Remove key</button>` : ''}
-  <p class="muted xs mt12">AI sends the photo, your note and the names of scanned products to Google's Gemini (${GEM.model}, or a lighter Flash-Lite model when that one is busy). On the free tier Google may use them to improve its products. Your food log itself stays on this phone.</p>` });
+  <p class="muted xs mt12">AI sends the photo, your note and the names of the foods you add to Google's Gemini (${GEM.model}, or a lighter Flash-Lite model when that one is busy). On the free tier Google may use them to improve its products. Your food log itself stays on this phone.</p>` });
 A.gkDel = () => { setGemKey(''); closeSheet(sheetById('gemKey'), true); toast('Key removed'); if (UI.tab === 'settings') render(); };

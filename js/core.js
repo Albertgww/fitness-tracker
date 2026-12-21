@@ -251,7 +251,7 @@ function buildRecipe(r) {
 }
 function makeEntry(f, amt, mode, date, slot) {
   const n = scaleFood(f, amt, mode) || { kcal: 0, p: 0, c: 0, fat: 0, fib: 0 };
-  return { id: uid(), date, slot, foodId: f.id || null, name: f.name, amt, mode, kcal: r1(n.kcal), p: r1(n.p), c: r1(n.c), fat: r1(n.fat), fib: r1(n.fib), ts: Date.now() };
+  return { id: uid(), date, slot, foodId: f.logged ? null : f.id || null, name: f.name, amt, mode, kcal: r1(n.kcal), p: r1(n.p), c: r1(n.c), fat: r1(n.fat), fib: r1(n.fib), ts: Date.now() };
 }
 
 // ---------- seed data (examples are tagged and easy to delete) ----------

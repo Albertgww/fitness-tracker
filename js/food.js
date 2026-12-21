@@ -9,22 +9,54 @@ function srvLabel(f) {
 // plural for serving names: 2 eggs, 2 slices, but 2 tbsp
 const srvPl = (n, name) => n <= 1 || /s$|(^|\s)(tbsp|tsp|whole|ml|oz|g)$/i.test(name) ? name : name + 's';
 const srvShort = f => f.kind === 'recipe' ? (f.portions > 1 ? 'portion' : 'whole') : (f.servingName || 'serving');
-const foodItem = (f, ctx) => `<div class="fi"><button class="main" data-a="pickFood" data-id="${f.id}" data-ctx="${ctx}"><span class="t">${esc(f.name)}${f.kind === 'recipe' ? '<span class="tag">Meal</span>' : ''}${f.seed ? '<span class="tag">Example</span>' : ''}</span><span class="s num">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal · P ${r0(f.p)} C ${r0(f.c)} F ${r0(f.fat)}</span></button><button class="star ${f.fav ? 'on' : ''}" data-a="favFood" data-id="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${!!f.fav}">${ic('star', f.fav ? 'fill' : '')}</button></div>`;
+const foodItem = (f, ctx) => `<div class="fi"><button class="main" data-a="pickFood" data-id="${esc(f.id)}" data-ctx="${ctx}"><span class="t">${esc(f.name)}${f.kind === 'recipe' ? '<span class="tag">Meal</span>' : ''}${f.seed ? '<span class="tag">Example</span>' : ''}${f.logged ? '<span class="tag">Logged</span>' : ''}</span><span class="s num">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal · P ${r0(f.p)} C ${r0(f.c)} F ${r0(f.fat)}</span></button>${f.logged ? '' : `<button class="star ${f.fav ? 'on' : ''}" data-a="favFood" data-id="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${!!f.fav}">${ic('star', f.fav ? 'fill' : '')}</button>`}</div>`;
+
+// ---------- food logged before that is not a saved food ----------
+// Quick adds with a name, AI estimates ("Cooked rice · 190 g") and entries of a food since deleted. Each one can
+// be found by search and logged again, from its newest entry. Keyed "L:" + its name; never saved as a food.
+const LOG_G = /^(.*\S)\s*·\s*(\d+(?:[.,]\d+)?)\s*(g|oz)$/;
+const loggedFoods = memo(() => {
+  const fm = foodMap(), saved = new Set(S.foods.filter(f => !f.hidden).map(f => f.name.trim().toLowerCase())), out = new Map();
+  for (const e of [...S.entries].sort((a, b) => (b.ts || 0) - (a.ts || 0))) {
+    const f0 = e.foodId && fm.get(e.foodId); if (f0 && !f0.hidden) continue;
+    let name = String(e.name || '').trim(), f = null;
+    if (e.mode === 'quick') {
+      const m = name.match(LOG_G), g = m ? parseFloat(m[2].replace(',', '.')) * (m[3] === 'oz' ? OZ : 1) : 0;
+      if (m) name = m[1];
+      if (g > 0) f = { ...entryFood({ ...e, mode: 'g', amt: g }), servingName: '', lastMode: 'g', lastAmt: g };
+      else if (!m && name && name !== 'Quick add') f = { ...entryFood({ ...e, mode: 'srv', amt: 1 }), lastMode: 'srv', lastAmt: 1 };
+    } else if (e.amt > 0) f = { ...entryFood(e), ...(e.mode === 'g' ? { servingName: '' } : {}), lastMode: e.mode === 'g' ? 'g' : 'srv', lastAmt: e.amt };
+    const key = 'L:' + name.toLowerCase();
+    if (!f || !(f.kcal > 0) || saved.has(name.toLowerCase()) || out.has(key)) continue;
+    out.set(key, { ...f, id: key, name, kind: 'food', logged: true, last: e.ts || 0 });
+  }
+  return out;
+});
+const nameHas = toks => f => { const n = f.name.toLowerCase(); return toks.every(t => n.includes(t)); };
+const listCard = (h, l, ctx) => `<div class="sec-h" style="margin-top:18px"><span class="cap">${h}</span></div><div class="card list-card">${l.map(f => foodItem(f, ctx)).join('')}</div>`;
+// ctx: pick (log it), ing (a meal's ingredient), mp (what went in, for AI: only food with a weight)
 function foodList(q, segv, ctx) {
   let fs = S.foods.filter(f => !f.hidden);
   if (ctx === 'ing') fs = fs.filter(f => f.kind !== 'recipe');
+  if (ctx === 'mp') fs = fs.filter(f => gPerServ(f) > 0);
   if (segv === 'fav') fs = fs.filter(f => f.fav);
   if (segv === 'meals') fs = fs.filter(f => f.kind === 'recipe');
   const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (toks.length) fs = fs.filter(f => { const n = f.name.toLowerCase(); return toks.every(t => n.includes(t)); });
+  if (toks.length) fs = fs.filter(nameHas(toks));
+  // a search also finds food logged before, newest first; for AI, the newest also show without a search
+  let logged = segv === 'all' && (toks.length || ctx === 'mp') ? [...loggedFoods().values()].filter(nameHas(toks)) : [];
+  if (ctx === 'mp') logged = logged.filter(f => gPerServ(f) > 0);
+  logged = logged.sort((a, b) => b.last - a.last).slice(0, toks.length ? 20 : 8);
   const rank = (a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (b.last || 0) - (a.last || 0) || a.name.localeCompare(b.name);
-  if (!fs.length) return `<div class="card empty-state">${q ? `No food matches “${esc(q)}”.` : segv === 'fav' ? 'Tap the star on a food to make it a favorite.' : segv === 'meals' ? 'Combine foods into a reusable meal.' : 'No foods yet.'}<div class="mt12"><button class="btn" data-a="${segv === 'meals' ? 'newRecipe' : 'newFood'}" data-v="${esc(q)}">${ic('plus', 'sm')}${segv === 'meals' ? 'New meal' : q ? `Create “${esc(q)}”` : 'New food'}</button></div></div>`;
-  if (toks.length || segv !== 'all') return `<div class="card list-card">${fs.sort(rank).map(f => foodItem(f, ctx)).join('')}</div>`;
+  const create = `<button class="btn" data-a="${segv === 'meals' ? 'newRecipe' : 'newFood'}" data-v="${esc(q)}">${ic('plus', 'sm')}${segv === 'meals' ? 'New meal' : q ? `Create “${esc(q)}”` : 'New food'}</button>`;
+  if (!fs.length && !logged.length) return `<div class="card empty-state">${q ? `No food matches “${esc(q)}”.` : segv === 'fav' ? 'Tap the star on a food to make it a favorite.' : segv === 'meals' ? 'Combine foods into a reusable meal.' : 'No foods yet.'}${ctx === 'mp' ? '' : `<div class="mt12">${create}</div>`}</div>`;
+  const old = logged.length ? listCard('Logged before', logged, ctx) : '';
+  if (toks.length || segv !== 'all') return (fs.length ? `<div class="card list-card">${fs.sort(rank).map(f => foodItem(f, ctx)).join('')}</div>` : '') + old
+    + (!fs.length && ctx !== 'mp' ? `<div class="mt12">${create}</div>` : '');
   const recent = fs.filter(f => f.last).sort((a, b) => b.last - a.last).slice(0, 6), seen = new Set(recent.map(f => f.id));
   const favs = fs.filter(f => f.fav && !seen.has(f.id)).sort(rank); favs.forEach(f => seen.add(f.id));
   const rest = fs.filter(f => !seen.has(f.id)).sort((a, b) => a.name.localeCompare(b.name));
-  return [['Recent', recent], ['Favorites', favs], ['All foods', rest]].filter(x => x[1].length)
-    .map(([h, l]) => `<div class="sec-h" style="margin-top:18px"><span class="cap">${h}</span></div><div class="card list-card">${l.map(f => foodItem(f, ctx)).join('')}</div>`).join('');
+  return [['Recent', recent], ['Favorites', favs]].filter(x => x[1].length).map(([h, l]) => listCard(h, l, ctx)).join('') + old + (rest.length ? listCard('All foods', rest, ctx) : '');
 }
 A.favFood = el => {
   const f = foodMap().get(el.dataset.id); if (!f) return;
@@ -32,28 +64,29 @@ A.favFood = el => {
   const on = !f.fav; el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); el.innerHTML = ic('star', on ? 'fill' : '');
 };
 A.pickFood = el => {
-  const f = foodMap().get(el.dataset.id); if (!f) return;
+  const f = foodMap().get(el.dataset.id) || loggedFoods().get(el.dataset.id); if (!f) return;
   const ctx = el.dataset.ctx, pk = sheetById('picker');
+  if (ctx === 'mp') return mpPick(f);
   if (ctx === 'ing') return openAmount({ food: f, ing: pk?.P?.ing });
   if (ctx === 'pick' && pk) return openAmount({ food: f, date: pk.P.date, slot: pk.P.slot, picker: true });
   openAmount({ food: f, date: selDate(), slot: guessSlot() });
 };
 
-// ---------- picker (Add to a meal slot, or pick a recipe ingredient) ----------
+// ---------- picker (Add to a meal slot, pick a recipe ingredient, or pick what went in for AI) ----------
 function openPicker(o) {
-  const ctx = o.ing ? 'ing' : 'pick';
+  const ctx = o.ing ? 'ing' : o.mp ? 'mp' : 'pick';
   openSheet({
-    id: 'picker', full: true, title: o.ing ? 'Add ingredient' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', seg: 'all', ...o },
-    render: s => `<div class="search"><input id="pk-q" class="in" type="search" placeholder="Search foods" data-on="pickQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods" value="${esc(s.P.q)}">${ic('search', 'sm')}</div>
-      <div class="pk-add">${(o.ing ? [['scanFood', 'barcode', 'Barcode'], ['labelFood', 'camera', 'Label'], ['newFood', 'plus', 'New food']]
+    id: 'picker', full: true, title: o.ing ? 'Add ingredient' : o.mp ? 'What went in' : `Add to ${slotName(o.slot)}`, live: true, P: { q: '', seg: 'all', ...o, ctx },
+    render: s => `<div class="search"><input id="pk-q" class="in" type="search" placeholder="${ctx === 'mp' ? 'Search what you have eaten before' : 'Search foods'}" data-on="pickQ" autocomplete="off" enterkeyhint="search" aria-label="Search foods" value="${esc(s.P.q)}">${ic('search', 'sm')}</div>
+      ${ctx === 'mp' ? '' : `<div class="pk-add">${(o.ing ? [['scanFood', 'barcode', 'Barcode'], ['labelFood', 'camera', 'Label'], ['newFood', 'plus', 'New food']]
         : [['scanFood', 'barcode', 'Barcode'], ['labelFood', 'camera', 'Label'], ['mealPhoto', 'spark', 'AI'], ['quickAdd', 'zap', 'Quick add'], ['newFood', 'plus', 'New food'], ['newRecipe', 'plus', 'New meal']])
-        .map(([a, i, l]) => `<button data-a="${a}"${a === 'mealPhoto' || a === 'quickAdd' ? ` data-v="${esc(o.slot)}"` : ''}>${ic(i, 'sm')}<span>${l}</span></button>`).join('')}</div>
+        .map(([a, i, l]) => `<button data-a="${a}"${a === 'mealPhoto' || a === 'quickAdd' ? ` data-v="${esc(o.slot)}"` : ''}>${ic(i, 'sm')}<span>${l}</span></button>`).join('')}</div>`}
       ${o.ing ? '' : seg('pickSeg', [['all', 'All'], ['fav', 'Favorites'], ['meals', 'Meals']], s.P.seg, 'sm')}
       <div id="pk-list" class="mt8">${foodList(s.P.q, s.P.seg, ctx)}</div>`,
     focus: finePointer() ? '#pk-q' : null
   });
 }
-I.pickQ = el => { const s = sheetById('picker'); if (!s) return; s.P.q = el.value; $('#pk-list').innerHTML = foodList(el.value, s.P.seg, s.P.ing ? 'ing' : 'pick'); };
+I.pickQ = el => { const s = sheetById('picker'); if (!s) return; s.P.q = el.value; $('#pk-list').innerHTML = foodList(el.value, s.P.seg, s.P.ctx); };
 A.pickSeg = el => { const s = sheetById('picker'); if (!s) return; s.P.seg = el.dataset.v; refreshSheet('picker'); };
 
 // ---------- amount sheet: log, edit an entry, or add an ingredient ----------
@@ -91,7 +124,7 @@ function amountBody() {
     <div class="chips">${amPresets(f).map(([l, v, m]) => `<button class="chip" data-a="amPreset" data-v="${v}" data-m="${m}">${esc(l)}</button>`).join('')}</div>
     <div id="am-prev">${amPrev()}</div>
     <div class="row am-go">${AM.entry ? `<button class="btn danger" data-a="amDel" aria-label="Delete entry">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="amSave">${AM.entry ? 'Save' : AM.ing ? 'Add ingredient' : `Add to ${esc(slotName(AM.slot))}`}</button></div>
-    ${!AM.ing && f.id ? `<div class="row center"><button class="link muted mt8" data-a="editFood" data-id="${f.id}">${ic('edit', 'xs')}Edit ${f.kind === 'recipe' ? 'meal' : 'food'}</button></div>` : ''}`;
+    ${!AM.ing && f.id && !f.logged ? `<div class="row center"><button class="link muted mt8" data-a="editFood" data-id="${f.id}">${ic('edit', 'xs')}Edit ${f.kind === 'recipe' ? 'meal' : 'food'}</button></div>` : ''}`;
 }
 I.amIn = el => { const v = num(el.value); AM.amt = Number.isFinite(v) && v > 0 ? (AM.mode === 'g' ? gIn(v) : v) : 0; $('#am-prev').innerHTML = amPrev(); };
 A.amSlot = el => { AM.slot = el.dataset.v; pickChip(el); const b = $('[data-a="amSave"]', sheetById('amount')?.el); if (b && !AM.entry) b.textContent = `Add to ${slotName(AM.slot)}`; };
@@ -103,14 +136,14 @@ A.amPreset = el => { AM.mode = el.dataset.m; AM.amt = +el.dataset.v; refreshShee
 A.amSave = () => {
   if (!(AM.amt > 0)) { shake($('#am-in')); return; }
   const f = AM.food;
-  if (AM.ing) { const cb = AM.ing; closeSheet(sheetById('amount'), true); closeSheet(sheetById('picker'), true); cb({ foodId: f.id, amt: AM.amt, mode: AM.mode, snap: { ...f } }); return; }
+  if (AM.ing) { const cb = AM.ing; closeSheet(sheetById('amount'), true); closeSheet(sheetById('picker'), true); cb({ foodId: f.logged ? null : f.id, amt: AM.amt, mode: AM.mode, snap: { ...f } }); return; }
   if (AM.entry) {
     const old = AM.entry, n = makeEntry(f, AM.amt, AM.mode, old.date, AM.slot);
     put('entries', { ...old, ...n, id: old.id, ts: old.ts, foodId: old.foodId, name: old.name });
     closeSheet(sheetById('amount'), true); refreshAll(); toast('Entry updated'); return;
   }
   const e = makeEntry(f, AM.amt, AM.mode, AM.date, AM.slot);
-  if (f.id) put('foods', { ...f, last: Date.now(), lastAmt: AM.amt, lastMode: AM.mode, used: (f.used || 0) + 1 });
+  if (f.id && !f.logged) put('foods', { ...f, last: Date.now(), lastAmt: AM.amt, lastMode: AM.mode, used: (f.used || 0) + 1 });
   closeSheet(sheetById('amount'), true); closeSheet(sheetById('picker'), true);
   undoable(`Added ${esc(f.name)} to ${esc(slotName(AM.slot))}${AM.date !== today() ? ' · ' + dayLabel(AM.date) : ''}`, () => put('entries', e), () => del('entries', e.id));
 };

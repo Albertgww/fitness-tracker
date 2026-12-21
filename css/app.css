@@ -690,6 +690,8 @@ details summary{cursor:pointer;color:var(--ink2);font-weight:600;min-height:44px
 .lb-st{display:flex;flex-direction:column;gap:10px;margin:16px 0 6px;font-size:15px}
 .lb-bar{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .lb-bar i{display:block;height:100%;background:var(--tr);transition:width .2s}
+.mp-add{gap:6px;flex:none}
+@media (max-width:359px){.mp-add .chip .ic{display:none}}
 .lb-shot{border-radius:var(--rs);background:#000;overflow:hidden;cursor:zoom-in}
 .lb-shot img{display:block;width:100%;max-height:56vh;object-fit:contain}
 .lb-shot.zoom{overflow:auto;max-height:56vh;cursor:zoom-out;overscroll-behavior:contain}
