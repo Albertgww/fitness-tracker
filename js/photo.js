@@ -67,7 +67,7 @@ async function gemAsk(input, schema, o = {}) {
   const key = o.key ?? gemKey(), budget = o.budget || GEM.budget, t0 = Date.now();
   if (!key) throw gemErr('nokey');
   if (navigator.onLine === false) throw gemErr('offline');
-  const plan = GEM.plan.map(p => ({ ...p })), seen = new Set();
+  const plan = GEM.plan.map(p => ({ ...p })), fin = new Map(); // each model's last error: a busy try then a used-up limit counts as the limit
   let last = null, k = 0;
   for (let i = 0; i < plan.length; i++) {
     const { model, tries, light } = plan[i];
@@ -82,7 +82,7 @@ async function gemAsk(input, schema, o = {}) {
       catch (e) {
         if (['cancel', 'key', 'net', 'offline'].includes(e.code)) throw e;
         if (!light && !['busy', 'quota', 'timeout', 'gone'].includes(e.code)) throw e; // the answer itself was the problem
-        last = e; seen.add(e.code);
+        last = e; fin.set(model, e.code);
         if (e.code === 'gone') { if (model === GEM.model) plan.splice(i + 1, 0, { model: GEM.gone, tries }); break; }
         if (e.code !== 'busy' || n === tries) break;
         const wait = e.wait || 1000 * 2 ** (n - 1) * (0.7 + Math.random() * 0.6);
@@ -93,6 +93,7 @@ async function gemAsk(input, schema, o = {}) {
     if (o.sig?.aborted) throw gemErr('cancel');
   }
   if (!last) throw gemErr('timeout');
+  const seen = new Set(fin.values());
   const code = seen.has('busy') ? 'busy' : seen.has('timeout') ? 'timeout' : seen.has('quota') ? 'quota' : last.code;
   throw gemErr(code, last.detail);
 }
