@@ -2,7 +2,7 @@
 /* Fitness tracker · calculations: targets, totals, streaks, consistency, workout stats, PRs */
 
 const KC = { p: 4, c: 4, fat: 9 };
-const MN = { p: 'Protein', c: 'Carbs', fat: 'Fat' };
+const MN = tl({ p: 'Protein', c: 'Carbs', fat: 'Fat' });
 
 // ---------- indexes ----------
 const weightsAsc = memo(() => S.weights.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -33,10 +33,10 @@ function refWeight(d, cfg) {
 }
 function refText(ref) {
   const w = `${fmtBw(ref.kg)} ${bwU()}`;
-  if (ref.src === 'fixed') return `Based on your fixed weight, ${w}`;
-  if (ref.src === 'manual') return `No weigh-in yet. Using the manual weight, ${w}`;
-  if (ref.src === 'latest') return ref.stale ? `No weigh-in in the last 7 days. Using the latest, ${w} (${fmtD(ref.date)})` : `Based on your latest weigh-in, ${w}`;
-  return `Based on your 7-day average, ${w}`;
+  if (ref.src === 'fixed') return _t`Based on your fixed weight, ${w}`;
+  if (ref.src === 'manual') return _t`No weigh-in yet. Using the manual weight, ${w}`;
+  if (ref.src === 'latest') return ref.stale ? _t`No weigh-in in the last 7 days. Using the latest, ${w} (${fmtD(ref.date)})` : _t`Based on your latest weigh-in, ${w}`;
+  return _t`Based on your 7-day average, ${w}`;
 }
 
 // ---------- weight trend, maintenance calories and the goal ----------
@@ -112,15 +112,15 @@ function calcTargets(b, kg) {
     const used = kOf(ms.filter(m => g[m] != null));
     if (rem.length) {
       const left = K - used;
-      if (left < 0) warn.push(`The other macros already add up to ${Math.round(used)} kcal, more than the ${K} kcal target.`);
+      if (left < 0) warn.push(_t`The other macros already add up to ${Math.round(used)} kcal, more than the ${K} kcal target.`);
       for (const m of rem) g[m] = Math.max(0, left / rem.length / KC[m]);
-    } else if (Math.abs(used - K) > 25) warn.push(`Macros add up to ${Math.round(used)} kcal, ${used > K ? 'above' : 'below'} the ${K} kcal target. Set one macro to Remainder to balance it.`);
-    if (sum(pct, m => b[m].v || 0) > 100) warn.push('Percentages add up to more than 100%.');
+    } else if (Math.abs(used - K) > 25) warn.push(_t`Macros add up to ${Math.round(used)} kcal, ${used > K ? _t('above') : _t('below')} the ${K} kcal target. Set one macro to Remainder to balance it.`);
+    if (sum(pct, m => b[m].v || 0) > 100) warn.push(_t('Percentages add up to more than 100%.'));
   } else {
-    for (const m of rem) { g[m] = 0; warn.push(`${MN[m]} is set to Remainder, which needs a fixed calorie target.`); }
+    for (const m of rem) { g[m] = 0; warn.push(_t`${MN[m]} is set to Remainder, which needs a fixed calorie target.`); }
     const base = kOf(ms.filter(m => !pct.includes(m)));
     const ps = sum(pct, m => b[m].v || 0);
-    if (ps >= 100) { warn.push('Percentages must add up to less than 100%.'); K = base; for (const m of pct) g[m] = 0; }
+    if (ps >= 100) { warn.push(_t('Percentages must add up to less than 100%.')); K = base; for (const m of pct) g[m] = 0; }
     else { K = ps ? base / (1 - ps / 100) : base; for (const m of pct) g[m] = K * (b[m].v || 0) / 100 / KC[m]; }
   }
   return { kcal: Math.round(K), p: Math.round(g.p || 0), c: Math.round(g.c || 0), fat: Math.round(g.fat || 0), g, warn };
@@ -255,17 +255,17 @@ function livePR(it, s, before) {
 }
 function prText(p) {
   const u = liftU(), n = exName(p.exId);
-  if (p.t === 'kg') return `${n}: heaviest ${fmtLift(p.v)} ${u}`;
-  if (p.t === 'e1') return `${n}: best est. 1RM ${fmtLift(p.v)} ${u}`;
-  if (p.t === 'vol') return `${n}: most volume ${fmtVol(p.v)}`;
-  return `${n}: ${p.v} reps at ${p.kg ? fmtLift(p.kg) + ' ' + u : 'bodyweight'}`;
+  if (p.t === 'kg') return _t`${n}: heaviest ${fmtLift(p.v)} ${u}`;
+  if (p.t === 'e1') return _t`${n}: best est. 1RM ${fmtLift(p.v)} ${u}`;
+  if (p.t === 'vol') return _t`${n}: most volume ${fmtVol(p.v)}`;
+  return _t`${n}: ${p.v} reps at ${p.kg ? fmtLift(p.kg) + ' ' + u : _t('bodyweight')}`;
 }
 // PRs grouped per exercise, so one lift with several records counts once
 function prGroups(prs) { const m = new Map(); for (const p of prs || []) { if (!m.has(p.exId)) m.set(p.exId, []); m.get(p.exId).push(p); } return m; }
 const prCount = w => prGroups(w.sum?.prs).size;
 function prLine(list) {
   const u = liftU();
-  return `${exName(list[0].exId)}: ` + list.map(p => p.t === 'kg' ? `heaviest ${fmtLift(p.v)} ${u}` : p.t === 'e1' ? `est. 1RM ${fmtLift(p.v)} ${u}` : p.t === 'vol' ? `volume ${fmtVol(p.v)}` : `${p.v} reps at ${p.kg ? fmtLift(p.kg) + ' ' + u : 'bodyweight'}`).join(', ');
+  return `${exName(list[0].exId)}: ` + list.map(p => p.t === 'kg' ? _t`heaviest ${fmtLift(p.v)} ${u}` : p.t === 'e1' ? `est. 1RM ${fmtLift(p.v)} ${u}` : p.t === 'vol' ? _t`volume ${fmtVol(p.v)}` : _t`${p.v} reps at ${p.kg ? fmtLift(p.kg) + ' ' + u : _t('bodyweight')}`).join(', ');
 }
 const prList = prs => [...prGroups(prs).values()].map(l => `<div class="prl">${ic('trophy', 'sm')}<span>${esc(prLine(l))}</span></div>`).join('');
 function summarize(w) {
@@ -273,7 +273,7 @@ function summarize(w) {
   for (const it of w.items) { const ex = exMap().get(it.exId); for (const s of it.sets) if (isWork(s)) { sets++; vol += setVol(s, ex); } prs.push(...itemPRs(it, ex, w.start)); }
   return { dur: Math.max(0, Math.round((w.end - w.start) / 1000)), vol, sets, prs };
 }
-const wStats = w => w.quick ? 'Gym day · no sets logged' : `${plural(w.sum?.sets || 0, 'set')} · ${fmtVol(w.sum?.vol || 0)} · ${Math.round((w.sum?.dur || 0) / 60)} min`;
+const wStats = w => w.quick ? _t('Gym day · no sets logged') : `${plural(w.sum?.sets || 0, 'set')} · ${fmtVol(w.sum?.vol || 0)} · ${Math.round((w.sum?.dur || 0) / 60)} min`;
 // "All target reps on all working sets last time" -> suggest the next loadable weight
 function progHint(it, ex) {
   if (!ex || ex.type !== 'wr') return null;

@@ -13,6 +13,7 @@ const finePointer = () => matchMedia('(pointer: fine)').matches;
 // the content scrolls in #scroll, not the page (see app.css)
 function toTop(smooth) { $('#scroll')?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); }
 function render() {
+  applyLang();
   const ae = document.activeElement, main = $('#main');
   const fid = ae && ae.id && main.contains(ae) ? ae.id : null;
   let sel = null; try { if (fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch { /* not a text field */ }
@@ -52,7 +53,7 @@ function openSheet(o) {
   return s;
 }
 function drawSheet(s) {
-  const head = s.title != null ? `<div class="sh-head"><h2>${esc(s.title)}</h2>${s.head ? s.head(s) : ''}<button class="icon-btn" data-a="closeSheet" aria-label="Close">${ic('x')}</button></div>` : '';
+  const head = s.title != null ? `<div class="sh-head"><h2>${esc(s.title)}</h2>${s.head ? s.head(s) : ''}<button class="icon-btn" data-a="closeSheet" aria-label="${_t`Close`}">${ic('x')}</button></div>` : '';
   s.body.innerHTML = head + s.render(s);
   if (s.after) s.after(s);
 }
@@ -80,16 +81,16 @@ A.closeSheet = el => closeSheet(sheetOf(el));
 let toastT = null, UNDO = null;
 function toast(msg, o = {}) {
   const w = $('#toast'); clearTimeout(toastT);
-  w.innerHTML = `<div class="toast" role="status">${o.icon ? ic(o.icon) : ''}<span class="msg">${msg}</span>${o.undo ? '<button data-a="undo">Undo</button>' : ''}</div>`;
+  w.innerHTML = `<div class="toast" role="status">${o.icon ? ic(o.icon) : ''}<span class="msg">${msg}</span>${o.undo ? `<button data-a="undo">${_t`Undo`}</button>` : ''}</div>`;
   UNDO = o.undo || null;
   toastT = setTimeout(() => { w.innerHTML = ''; UNDO = null; }, o.ms || (o.undo ? 6000 : 2600));
 }
-A.undo = () => { const f = UNDO; UNDO = null; clearTimeout(toastT); $('#toast').innerHTML = ''; if (f) { f(); refreshAll(); toast('Restored'); } };
+A.undo = () => { const f = UNDO; UNDO = null; clearTimeout(toastT); $('#toast').innerHTML = ''; if (f) { f(); refreshAll(); toast(_t('Restored')); } };
 // delete something with an Undo toast
 function undoable(msg, doFn, undoFn) { doFn(); refreshAll(); toast(msg, { undo: undoFn }); }
 
 // ---------- dialogs ----------
-function ask({ title, text = '', ok = 'OK', danger = false, cancel = 'Cancel' }) {
+function ask({ title, text = '', ok = 'OK', danger = false, cancel = _t('Cancel') }) {
   return new Promise(res => {
     let done = false; const fin = v => { if (!done) { done = true; res(v); } };
     const s = openSheet({
@@ -121,7 +122,7 @@ function ldRing(o = {}) {
   const det = o.p != null, n = det ? Math.round(Math.max(0, Math.min(1, o.p)) * LD_N) : 0;
   const e = o.t0 ? Math.round((performance.now() - o.t0) % LD_T) : 0;
   let t = ''; for (let k = 0; k < LD_N; k++) t += `<i style="--k:${k}"${k < n ? ' class="on"' : ''}></i>`;
-  return `<div class="ld${det ? '' : ' loop'}${o.cls ? ' ' + o.cls : ''}"${o.id ? ` id="${o.id}"` : ''} role="progressbar" aria-label="${esc(o.label || 'Loading')}"${det ? ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(n / LD_N * 100)}"` : ''} data-n="${n}" style="--e:${e}ms"><svg viewBox="0 0 512 512" aria-hidden="true"><g stroke="#262626" stroke-width="8">${LD_TRACK}</g></svg>${t}</div>`;
+  return `<div class="ld${det ? '' : ' loop'}${o.cls ? ' ' + o.cls : ''}"${o.id ? ` id="${o.id}"` : ''} role="progressbar" aria-label="${esc(o.label || _t('Loading'))}"${det ? ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(n / LD_N * 100)}"` : ''} data-n="${n}" style="--e:${e}ms"><svg viewBox="0 0 512 512" aria-hidden="true"><g stroke="#262626" stroke-width="8">${LD_TRACK}</g></svg>${t}</div>`;
 }
 // from a loop to real progress, or more of it: new ticks light one after another, never all at once
 function ldSet(el, p) {
@@ -135,23 +136,23 @@ function ldSet(el, p) {
 const seg = (act, opts, val, cls = '') => `<div class="seg ${cls}" role="tablist">${opts.map(([v, l]) => `<button role="tab" aria-selected="${v === val}" class="${v === val ? 'on' : ''}" data-a="${act}" data-v="${esc(v)}">${l}</button>`).join('')}</div>`;
 const sw = (id, on, ch, extra = '') => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} data-ch="${ch}" ${extra}><i></i></label>`;
 const numIn = (id, val, o = {}) => `<input id="${id}" class="in ${o.cls || ''}" type="text" inputmode="${o.dec ? 'decimal' : 'numeric'}" ${o.dec ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="${o.enter ? 'done' : 'next'}" value="${esc(val ?? '')}" placeholder="${esc(o.ph ?? '')}" ${o.on ? `data-on="${o.on}"` : ''} ${o.enter ? `data-enter="${o.enter}"` : ''} ${o.attrs || ''} aria-label="${esc(o.label || '')}">`;
-const unitIn = (id, val, unit, o = {}) => `<div class="unit-in" style="--uw:${String(unit).length}">${numIn(id, val, o)}<span class="u">${unit}</span></div>`;
-const slotName = id => S.set.slots.find(s => s.id === id)?.name || 'Other';
+const unitIn = (id, val, unit, o = {}) => `<div class="unit-in" style="--uw:${_t(unit).length}">${numIn(id, val, o)}<span class="u">${_t(unit)}</span></div>`;
+const slotName = id => { const s = S.set.slots.find(x => x.id === id); return s ? slotN(s) : _t('Other'); };
 function guessSlot() {
   const h = new Date().getHours() + new Date().getMinutes() / 60, ids = S.set.slots.map(s => s.id);
   const pick = h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 20.5 ? 'dinner' : 'snacks';
   return ids.includes(pick) ? pick : ids[0];
 }
-const slotChips = (sel, act) => `<div class="chips">${S.set.slots.map(s => `<button class="chip ${s.id === sel ? 'on' : ''}" data-a="${act}" data-v="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`;
+const slotChips = (sel, act) => `<div class="chips">${S.set.slots.map(s => `<button class="chip ${s.id === sel ? 'on' : ''}" data-a="${act}" data-v="${esc(s.id)}">${esc(slotN(s))}</button>`).join('')}</div>`;
 function pickChip(el) { el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); }
-function demoNote() { return S.meta.demo ? `<div class="demo-note"><span>You are looking at sample data.</span><button class="link" data-a="clearDemo">Remove</button></div>` : ''; }
+function demoNote() { return S.meta.demo ? `<div class="demo-note"><span>${_t`You are looking at sample data.`}</span><button class="link" data-a="clearDemo">${_t`Remove`}</button></div>` : ''; }
 function banner() {
   const w = S.active; if (!w || UI.tab === 'workout') return '';
-  return `<button class="wbanner" data-a="tab" data-v="workout"><span class="dot"></span><span class="grow">${w.editOf ? 'Editing workout' : esc(w.name)}</span>${w.editOf ? '' : `<span class="num" data-elapsed>${fmtClock((Date.now() - w.start) / 1000)}</span>`}${ic('chevR', 'sm')}</button>`;
+  return `<button class="wbanner" data-a="tab" data-v="workout"><span class="dot"></span><span class="grow">${w.editOf ? _t('Editing workout') : esc(w.name)}</span>${w.editOf ? '' : `<span class="num" data-elapsed>${fmtClock((Date.now() - w.start) / 1000)}</span>`}${ic('chevR', 'sm')}</button>`;
 }
 A.clearDemo = async () => {
-  if (!(await ask({ title: 'Remove sample history?', text: 'This deletes the sample weigh-ins, food log, workouts and the Full body B template. Your own entries stay.', ok: 'Remove', danger: true }))) return;
-  removeDemo(); refreshAll(); toast('Sample history removed');
+  if (!(await ask({ title: _t('Remove sample history?'), text: _t('This deletes the sample weigh-ins, food log, workouts and the Full body B template. Your own entries stay.'), ok: _t('Remove'), danger: true }))) return;
+  removeDemo(); refreshAll(); toast(_t('Sample history removed'));
 };
 function shake(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 function download(name, text, type) {

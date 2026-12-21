@@ -315,7 +315,7 @@ function labelShot(cv, r) {
     const cy = Math.min(oh - rad, Math.max(rad, ly));
     x.beginPath(); x.arc(cx, cy, rad, 0, 2 * Math.PI); x.fillStyle = lbClr(m.k); x.fill();
     x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 1.5 * u; x.stroke();
-    const l = LB_ITEMS.find(i => i[0] === m.k)[3];
+    const l = _t(LB_ITEMS.find(i => i[0] === m.k)[3]);
     x.fillStyle = '#000'; x.font = `800 ${Math.round(rad * (l.length > 1 ? 0.95 : 1.2))}px "Inter Tight", system-ui, sans-serif`; x.fillText(l, cx, cy + rad * 0.05);
   }
   return out.toDataURL('image/jpeg', 0.85);
@@ -327,35 +327,36 @@ let LBS = null;
 function openLabel(onDone) {
   LBS = { onDone, busy: false, msg: '', pct: 0 };
   ocrInit().catch(() => {}); // start loading the reader while the camera is up
-  openSheet({ id: 'label', title: 'Read nutrition label', live: true, render: labelBody, cleanup: () => { LBS = null; } });
+  openSheet({ id: 'label', title: _t('Read nutrition label'), live: true, render: labelBody, cleanup: () => { LBS = null; } });
 }
-const lbPer = r => r.per === 'serving' ? `Per serving (${fmtG(r.serving)})` : r.per === '100ml' ? 'Per 100 ml' : 'Per 100 g';
+const lbPer = r => r.per === 'serving' ? _t`Per serving (${fmtG(r.serving)})` : r.per === '100ml' ? 'Per 100 ml' : 'Per 100 g';
 // what was read, with the photo marked, before it goes into the food editor
 function labelCheck(r) {
   const row = ([k, name, unit, l]) => {
-    const v = r[k], note = v == null ? (r.hint?.k === k ? `About ${nstr(r.hint.v, 1)} g, from the calories. Type it in.` : '')
-      : k === 'kcal' && r.fromKj ? `Worked out from ${Math.round(r.kj)} kJ` : r.read[k] != null ? `Read as “${esc(r.read[k])}”` : r.guessed === k ? 'Its name was not found: the number that fits the calories' : '';
-    return `<div class="lb-r"><i style="--c:${lbClr(k)}" aria-hidden="true">${l}</i><span class="grow">${name}${note ? `<span class="d">${note}</span>` : ''}</span><b class="num">${v != null ? `${nstr(v, 1)} ${unit}` : '<span class="muted">Not found</span>'}</b></div>`;
+    name = _t(name); l = _t(l);
+    const v = r[k], note = v == null ? (r.hint?.k === k ? _t`About ${nstr(r.hint.v, 1)} g, from the calories. Type it in.` : '')
+      : k === 'kcal' && r.fromKj ? _t`Worked out from ${Math.round(r.kj)} kJ` : r.read[k] != null ? _t`Read as “${esc(r.read[k])}”` : r.guessed === k ? _t('Its name was not found: the number that fits the calories') : '';
+    return `<div class="lb-r"><i style="--c:${lbClr(k)}" aria-hidden="true">${l}</i><span class="grow">${name}${note ? `<span class="d">${note}</span>` : ''}</span><b class="num">${v != null ? `${nstr(v, 1)} ${unit}` : `<span class="muted">${_t`Not found`}</span>`}</b></div>`;
   };
-  return `${LBS.shot ? `<div class="lb-shot" data-a="lbPan"><img src="${LBS.shot}" alt="Your photo, with each number marked where it was read"></div>
-      <div class="muted xs mt8">Each number is framed where it was read, its name with a dashed line. Tap the photo to zoom.</div>`
+  return `${LBS.shot ? `<div class="lb-shot" data-a="lbPan"><img src="${LBS.shot}" alt="${_t`Your photo, with each number marked where it was read`}"></div>
+      <div class="muted xs mt8">${_t`Each number is framed where it was read, its name with a dashed line. Tap the photo to zoom.`}</div>`
       : `<div class="lb-prev"><img src="${LBS.thumb}" alt=""></div>`}
     <div class="lbl mt12">${lbPer(r)}</div>
     <div class="lb-read">${LB_ITEMS.filter(([k]) => k !== 'fib' || r.fib != null).map(row).join('')}</div>
-    ${r.mismatch ? `<div class="warnline">${ic('warn', 'sm')}<span>The macros add up to ${r.est} kcal, not ${r.kcal}. One number may be misread.</span></div>` : ''}
-    <button class="btn pri block mt16" data-a="lbUse">Use these numbers</button>
-    <label class="btn block mt8">${ic('camera', 'sm')}Take a new photo<input type="file" accept="image/*" capture="environment" class="hide" data-ch="lbFile"></label>`;
+    ${r.mismatch ? `<div class="warnline">${ic('warn', 'sm')}<span>${_t`The macros add up to ${r.est} kcal, not ${r.kcal}. One number may be misread.`}</span></div>` : ''}
+    <button class="btn pri block mt16" data-a="lbUse">${_t`Use these numbers`}</button>
+    <label class="btn block mt8">${ic('camera', 'sm')}${_t`Take a new photo`}<input type="file" accept="image/*" capture="environment" class="hide" data-ch="lbFile"></label>`;
 }
 function labelBody() {
   if (LBS?.res && !LBS.busy) return labelCheck(LBS.res);
   // the ring goes round until the reader starts, then follows how far it has read
-  if (LBS?.busy) return `<div class="lb-prev ld-ph">${LBS.thumb ? `<img src="${LBS.thumb}" alt="">` : ''}${ldRing({ id: 'lb-ld', t0: LBS.t0, p: LBS.pct > 0 ? LBS.pct : null, label: 'Reading the label' })}</div>
+  if (LBS?.busy) return `<div class="lb-prev ld-ph">${LBS.thumb ? `<img src="${LBS.thumb}" alt="">` : ''}${ldRing({ id: 'lb-ld', t0: LBS.t0, p: LBS.pct > 0 ? LBS.pct : null, label: _t('Reading the label') })}</div>
     <div class="lb-st" role="status"><span id="lb-msg">${esc(LBS.msg)}</span></div>`;
-  return `<p class="muted sm" style="margin-top:0">Take a photo of the nutrition table. Fill the frame with it, keep the text level and avoid glare.</p>
-    <label class="btn pri block">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" class="hide" data-ch="lbFile"></label>
-    <label class="btn block mt8">${ic('image', 'sm')}Choose a photo<input type="file" accept="image/*" class="hide" data-ch="lbFile"></label>
+  return `<p class="muted sm" style="margin-top:0">${_t`Take a photo of the nutrition table. Fill the frame with it, keep the text level and avoid glare.`}</p>
+    <label class="btn pri block">${ic('camera', 'sm')}${_t`Take photo`}<input type="file" accept="image/*" capture="environment" class="hide" data-ch="lbFile"></label>
+    <label class="btn block mt8">${ic('image', 'sm')}${_t`Choose a photo`}<input type="file" accept="image/*" class="hide" data-ch="lbFile"></label>
     ${LBS?.err ? `<div class="warnline mt12">${ic('warn', 'sm')}<span>${esc(LBS.err)}</span></div>` : ''}
-    <div class="muted xs mt12">Read on this device. The photo is not uploaded or saved.</div>`;
+    <div class="muted xs mt12">${_t`Read on this device. The photo is not uploaded or saved.`}</div>`;
 }
 function lbShow(msg, pct) {
   if (!LBS) return; LBS.msg = msg; if (pct != null) LBS.pct = pct;
@@ -363,25 +364,25 @@ function lbShow(msg, pct) {
 }
 C.lbFile = async el => {
   const file = el.files?.[0], st = LBS; el.value = ''; if (!file || !st || st.busy) return;
-  st.busy = true; st.err = ''; st.res = null; st.shot = null; st.msg = 'Getting the photo ready'; st.pct = 0; st.t0 = performance.now(); refreshSheet('label');
+  st.busy = true; st.err = ''; st.res = null; st.shot = null; st.msg = _t('Getting the photo ready'); st.pct = 0; st.t0 = performance.now(); refreshSheet('label');
   try {
     const cv = await labelCanvas(file);
     const th = document.createElement('canvas'), k = Math.min(1, 900 / cv.width); th.width = Math.round(cv.width * k); th.height = Math.round(cv.height * k);
     th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height); st.thumb = th.toDataURL('image/jpeg', 0.8);
     if (LBS !== st) return; refreshSheet('label');
-    lbShow('Loading the text reader…');
-    const lines = await ocrRead(cv, f => { if (LBS === st) lbShow('Reading the label…', f); });
+    lbShow(_t('Loading the text reader…'));
+    const lines = await ocrRead(cv, f => { if (LBS === st) lbShow(_t('Reading the label…'), f); });
     if (LBS !== st) return;
     const res = labelParse(labelLayout(lines));
-    if (!res.found.length) { st.busy = false; st.err = 'No calories or macros found. Try again closer, with the table filling the photo and the text level.'; refreshSheet('label'); return; }
+    if (!res.found.length) { st.busy = false; st.err = _t('No calories or macros found. Try again closer, with the table filling the photo and the text level.'); refreshSheet('label'); return; }
     try { st.shot = labelShot(cv, res); } catch (e) { console.warn('label marks', e); }
     st.res = res; st.busy = false; refreshSheet('label');
   } catch (e) {
     console.warn('label', e);
     if (LBS !== st) return;
     st.busy = false;
-    st.err = e?.old ? 'This phone is too old for the text reader (it needs iOS 16.4 or newer). Type the numbers in instead.'
-      : navigator.onLine === false ? 'The text reader is not on this device yet. Connect to the internet once, then try again.' : 'Could not read the photo. Try again.';
+    st.err = e?.old ? _t('This phone is too old for the text reader (it needs iOS 16.4 or newer). Type the numbers in instead.')
+      : navigator.onLine === false ? _t('The text reader is not on this device yet. Connect to the internet once, then try again.') : _t('Could not read the photo. Try again.');
     refreshSheet('label');
   }
 };
@@ -400,19 +401,19 @@ A.lbZoom = el => el.classList.toggle('big');
 
 // the note on top of the food editor: the photo next to what was read, and what to check
 function labelNote(r, thumb) {
-  const miss = ['kcal', 'p', 'c', 'fat'].filter(k => r[k] == null).map(k => ({ kcal: 'calories', p: 'protein', c: 'carbs', fat: 'fat' })[k]);
-  const per = r.per === 'serving' ? `per serving (${fmtG(r.serving)})` : r.per === '100ml' ? 'per 100 ml, saved as 100 g' : 'per 100 g';
-  return `${thumb ? `<img class="lb-thumb" src="${thumb}" alt="Your photo of the label, marked where each number was read" data-a="lbZoom" title="Tap to enlarge">` : ''}<b>Read from your photo, ${per}.</b> ${r.marked ? 'Tap the photo to see where each number was read.' : 'Check each number against the label before saving.'}`
-    + (miss.length ? `<br>Not found: ${miss.join(', ')}. Type ${miss.length > 1 ? 'them' : 'it'} in.` : '')
-    + (r.mismatch ? `<br><span class="red">The macros add up to ${r.est} kcal, not ${r.kcal}. One number may be misread.</span>` : '')
-    + (r.fromKj ? '<br>Calories worked out from kJ.' : '');
+  const miss = ['kcal', 'p', 'c', 'fat'].filter(k => r[k] == null).map(k => _t({ kcal: 'calories', p: 'protein', c: 'carbs', fat: 'fat' }[k]));
+  const per = r.per === 'serving' ? _t`per serving (${fmtG(r.serving)})` : r.per === '100ml' ? _t('per 100 ml, saved as 100 g') : 'per 100 g';
+  return `${thumb ? `<img class="lb-thumb" src="${thumb}" alt="${_t`Your photo of the label, marked where each number was read`}" data-a="lbZoom" title="${_t`Tap to enlarge`}">` : ''}<b>${_t`Read from your photo, ${per}.`}</b> ${r.marked ? _t('Tap the photo to see where each number was read.') : _t('Check each number against the label before saving.')}`
+    + (miss.length ? `<br>${_t`Not found: ${miss.join(', ')}. Type ${miss.length > 1 ? _t('them') : _t('it')} in.`}` : '')
+    + (r.mismatch ? `<br><span class="red">${_t`The macros add up to ${r.est} kcal, not ${r.kcal}. One number may be misread.`}</span>` : '')
+    + (r.fromKj ? `<br>${_t`Calories worked out from kJ.`}` : '');
 }
 // a new food from the photo (picker chip), ending in the amount sheet like a scan
-A.labelFood = () => openLabel((r, thumb) => openFoodEd(null, { pre: { serving: r.serving, servingName: r.per === 'serving' ? 'serving' : '', kcal: r.kcal, p: r.p, c: r.c, fat: r.fat, fib: r.fib }, src: labelNote(r, thumb), log: true }));
+A.labelFood = () => openLabel((r, thumb) => openFoodEd(null, { pre: { serving: r.serving, servingName: r.per === 'serving' ? _t('serving') : '', kcal: r.kcal, p: r.p, c: r.c, fat: r.fat, fib: r.fib }, src: labelNote(r, thumb), log: true }));
 // fill in the food editor that is open (a new food, or a barcode Open Food Facts did not know)
 A.feLabel = () => openLabel((r, thumb) => {
   if (!FE) return;
   const n1 = v => v != null ? nstr(v, 1) : '';
-  Object.assign(FE, { unit: 'g', _serv: nstr(gOut(r.serving), 1), servingName: r.per === 'serving' ? 'serving' : '', _kcal: n1(r.kcal), _p: n1(r.p), _c: n1(r.c), _fat: n1(r.fat), _fib: n1(r.fib), _src: labelNote(r, thumb) });
+  Object.assign(FE, { unit: 'g', _serv: nstr(gOut(r.serving), 1), servingName: r.per === 'serving' ? _t('serving') : '', _kcal: n1(r.kcal), _p: n1(r.p), _c: n1(r.c), _fat: n1(r.fat), _fib: n1(r.fib), _src: labelNote(r, thumb) });
   feBase(); refreshSheet('foodEd');
 });

@@ -40,7 +40,7 @@ function drawChart(el) {
   (sp.areas || []).forEach(l => l.pts.forEach(p => vals.push(p.y)));
   (sp.dots || []).forEach(d => d.pts.forEach(p => vals.push(p.y)));
   (sp.ref || []).forEach(r => vals.push(r.y));
-  if (!vals.length) { el.innerHTML = `<div class="empty-state">${sp.empty || 'Nothing logged in this range yet'}</div>`; el._geo = null; return; }
+  if (!vals.length) { el.innerHTML = `<div class="empty-state">${sp.empty || _t('Nothing logged in this range yet')}</div>`; el._geo = null; return; }
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (sp.zero) lo = 0; else { const p = (hi - lo) * 0.2 || Math.max(1, Math.abs(hi) * 0.02); lo -= p; hi += p; }
   const ticks = niceTicks(lo, hi, 4); lo = ticks[0]; hi = ticks[ticks.length - 1];
@@ -96,7 +96,7 @@ function drawChart(el) {
     if (!focus) focus = { m: new Map(l.pts.map((p, i) => [p.x, P[i][1]])), c: l.color };
   }
   for (const d of sp.dots || []) for (const p of d.pts) g += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${d.r || 4}" fill="${d.color}" ${d.ring === false ? '' : 'stroke="#000" stroke-width="1.5"'}/>`;
-  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sp.label || 'Chart')}"><defs>${defs}</defs>${g}<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="${CLR.kcal}" stroke-width="1.5" visibility="hidden"/><circle class="hl" r="5" fill="#000" stroke="#fff" stroke-width="2" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sp.label || _t('Chart'))}"><defs>${defs}</defs>${g}<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="${CLR.kcal}" stroke-width="1.5" visibility="hidden"/><circle class="hl" r="5" fill="#000" stroke="#fff" stroke-width="2" visibility="hidden"/></svg><div class="tip" hidden></div>`;
   el._geo = { X, L, W, pw, span, bin, focus };
 }
 function bindChart(el) {

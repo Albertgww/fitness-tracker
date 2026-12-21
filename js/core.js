@@ -18,7 +18,7 @@ const r0 = v => Math.round(v || 0);
 const r1 = v => rnd(v || 0, 1);
 const nstr = (v, d = 2) => Number.isFinite(v) ? String(rnd(v, d)) : '';
 const clone = o => JSON.parse(JSON.stringify(o));
-const plural = (n, a, b = a + 's') => `${n} ${n === 1 ? a : b}`;
+const plural = (n, a, b = a + 's') => `${n} ${_t(n === 1 ? a : b)}`;
 
 // ---------- dates (local, 'YYYY-MM-DD'; week starts Monday) ----------
 const pad = n => String(n).padStart(2, '0');
@@ -32,15 +32,15 @@ const wkStart = s => addDays(s, -dow(s));
 const dparse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const minD = (a, b) => a < b ? a : b;
 const maxD = (a, b) => a > b ? a : b;
-const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DOWL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DOW = tl(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+const DOWL = tl(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+const MONTHS = tl(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
 const fmtD = s => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '';
 const fmtDs = s => `${s.slice(8, 10)}.${s.slice(5, 7)}.`;
 const fmtHM = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const fmtClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`; };
 const fmtMin = sec => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-const dayLabel = s => { const t = today(); if (s === t) return 'Today'; if (s === addDays(t, -1)) return 'Yesterday'; if (s === addDays(t, 1)) return 'Tomorrow'; return `${DOW[dow(s)]} ${fmtDs(s)}`; };
+const dayLabel = s => { const t = today(); if (s === t) return _t('Today'); if (s === addDays(t, -1)) return _t('Yesterday'); if (s === addDays(t, 1)) return _t('Tomorrow'); return `${DOW[dow(s)]} ${fmtDs(s)}`; };
 const longDate = s => `${DOWL[dow(s)]}, ${fmtD(s)}`;
 const parseDateIn = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
 
@@ -127,7 +127,7 @@ function collection(store) {
   if (store === 'days') return Object.values(S.days);
   return S[store];
 }
-function storeErr(e) { console.warn('storage', e); if (!storeErr.shown) { storeErr.shown = 1; try { toast('Could not save to this device’s storage'); } catch { /* ui not ready */ } } }
+function storeErr(e) { console.warn('storage', e); if (!storeErr.shown) { storeErr.shown = 1; try { toast(_t('Could not save to this device’s storage')); } catch { /* ui not ready */ } } }
 const Store = {
   kind: 'memory', db: null, lsT: {},
   async init() {
@@ -196,20 +196,29 @@ const saveSet = () => putKV('settings', S.set);
 const saveMeta = () => putKV('meta', S.meta);
 const exMap = memo(() => new Map(S.exercises.map(e => [e.id, e])));
 const foodMap = memo(() => new Map(S.foods.map(f => [f.id, f])));
-const exName = id => exMap().get(id)?.name || 'Exercise';
+const exName = id => exMap().get(id)?.name || _t('Exercise');
 
 // ---------- defaults ----------
 const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Core', 'Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves', 'Full body', 'Cardio'];
 const LOWER = new Set(['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves']);
-const EXTYPES = { wr: 'Weight + reps', bw: 'Bodyweight + reps', time: 'Time', dist: 'Distance' };
+const EXTYPES = tl({ wr: 'Weight + reps', bw: 'Bodyweight + reps', time: 'Time', dist: 'Distance' });
+// Names that are stored in English and shown in the chosen language: the four first meals while they keep their name,
+// a quick add without a label, a gym-day check-in, and the usual serving names. Anything you typed yourself stays as it is.
+const SLOT_DEF = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' };
+const slotN = s => SLOT_DEF[s.id] === s.name ? _t(s.name) : s.name;
+const QUICK = 'Quick add', GYM = 'Gym day';
+const entN = e => e.name === QUICK ? _t(QUICK) : e.name;
+const wName = w => w.quick && w.name === GYM ? _t(GYM) : w.name;
+const SRV_KNOWN = new Set(['serving', 'portion', 'whole', 'unit', 'egg', 'banana', 'scoop', 'tbsp', '2 tbsp', 'slice']);
+const srvN = n => SRV_KNOWN.has(n) ? _t(n) : n;
 const defMacros = c => ({ kcalMode: 'macros', kcal: 2500, p: { mode: 'perkg', v: 2.0 }, fat: { mode: 'perkg', v: 0.9 }, c: { mode: 'perkg', v: c } });
 const defTargetCfg = () => ({ ref: 'avg7', fixedKg: 80, split: false, train: defMacros(3.5), rest: defMacros(2.5) });
 function defaultSettings() {
   return {
-    v: 1, bwUnit: 'kg', liftUnit: 'kg', splitUnits: false, foodUnit: 'g', pbUnit: null, stepKg: 2.5, stepLb: 5,
+    v: 1, lang: 'en', bwUnit: 'kg', liftUnit: 'kg', splitUnits: false, foodUnit: 'g', pbUnit: null, stepKg: 2.5, stepLb: 5,
     restDefault: 180, restSound: true, restVibrate: true, showRpe: false, keepAwake: true,
     weeklyGoal: 5, nutTol: 10, protMin: 90, nutWeekGoal: 5, manualKg: 80,
-    slots: [{ id: 'breakfast', name: 'Breakfast' }, { id: 'lunch', name: 'Lunch' }, { id: 'dinner', name: 'Dinner' }, { id: 'snacks', name: 'Snacks' }],
+    slots: Object.entries(SLOT_DEF).map(([id, name]) => ({ id, name })),
     targetHistory: [{ from: '2000-01-01', cfg: defTargetCfg() }]
   };
 }

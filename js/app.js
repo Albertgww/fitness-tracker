@@ -7,7 +7,7 @@ document.addEventListener('click', e => {
   if (Date.now() - suppressClick < 400 && el.closest('[data-swipe]')) return;
   const f = A[el.dataset.a]; if (!f) return;
   if (el.tagName === 'A') e.preventDefault();
-  try { f(el, e); } catch (err) { console.error(err); toast('Something went wrong'); }
+  try { f(el, e); } catch (err) { console.error(err); toast(_t('Something went wrong')); }
 });
 // iOS: a tap while the page is still scrolling or bouncing back only stops the scroll, and no click follows.
 // The tab bar and the rest pill sit outside the scrolling content (#scroll), and also act on the touch itself, so they answer the first tap.
@@ -22,7 +22,7 @@ function fastTap(box) {
     const el = at(e.changedTouches[0]); // the pill redraws every second, so its button may be a new one with the same action
     if (!el || !box.contains(el) || el.disabled || el.dataset.a !== s.a || el.dataset.v !== s.v || !A[s.a]) return;
     e.preventDefault(); // no click after this, so the action runs once
-    try { A[s.a](el, e); } catch (err) { console.error(err); toast('Something went wrong'); }
+    try { A[s.a](el, e); } catch (err) { console.error(err); toast(_t('Something went wrong')); }
   });
 }
 fastTap(document.getElementById('tabs')); fastTap(document.getElementById('pill'));
@@ -103,23 +103,23 @@ async function appVersion() {
   try { APPV = (await caches.keys()).filter(k => /^ft-v\d+$/.test(k)).sort((a, b) => a.slice(4) - b.slice(4))[0] || ''; } catch { APPV = ''; }
   const d = $('#app-ver'); if (d) d.textContent = verText();
 }
-const verText = () => UPD_READY ? 'A new version is ready: tap Reload' : APPV ? `You have version ${APPV.slice(4)}` : 'Looks for a new version of the app';
+const verText = () => UPD_READY ? _t('A new version is ready: tap Reload') : APPV ? _t`You have version ${APPV.slice(4)}` : _t('Looks for a new version of the app');
 A.updCheck = async el => {
   if (UPD_READY) { updateReady(); return; } // it came already; Later only hid the bar
   const d = el.querySelector('.d'); if (el.disabled) return;
   let reg = null; try { reg = await navigator.serviceWorker?.getRegistration(); } catch { /* none */ }
-  if (!reg) { toast('Updates come with the installed app'); return; }
-  el.disabled = true; d.textContent = 'Checking…';
+  if (!reg) { toast(_t('Updates come with the installed app')); return; }
+  el.disabled = true; d.textContent = _t('Checking…');
   try {
     await reg.update();
-    if (reg.installing || reg.waiting) d.textContent = 'Getting the new version…'; // the bar shows when it is ready
-    else { d.textContent = verText(); toast(`You have the newest version${APPV ? ` (${APPV.slice(4)})` : ''}`); }
-  } catch { d.textContent = verText(); toast(navigator.onLine === false ? 'You are offline. Connect to check for updates.' : 'Could not check for updates. Try again later.'); }
+    if (reg.installing || reg.waiting) d.textContent = _t('Getting the new version…'); // the bar shows when it is ready
+    else { d.textContent = verText(); toast(_t`You have the newest version${APPV ? ` (${APPV.slice(4)})` : ''}`); }
+  } catch { d.textContent = verText(); toast(navigator.onLine === false ? _t('You are offline. Connect to check for updates.') : _t('Could not check for updates. Try again later.')); }
   finally { el.disabled = false; }
 };
 function updateReady() {
   UPD_READY = true; const d = $('#app-ver'); if (d) d.textContent = verText();
-  $('#upd').innerHTML = `<div class="toast" role="status">${ic('cycle')}<span class="msg">New version ready</span><button class="later" data-a="updLater">Later</button><button data-a="updReload">Reload</button></div>`;
+  $('#upd').innerHTML = `<div class="toast" role="status">${ic('cycle')}<span class="msg">${_t`New version ready`}</span><button class="later" data-a="updLater">${_t`Later`}</button><button data-a="updReload">${_t`Reload`}</button></div>`;
 }
 // a workout in progress is saved first and comes back after the reload
 A.updReload = () => { if (S.active) putKV('active', S.active); Store.flush(); setTimeout(() => location.reload(), 150); };
