@@ -41,14 +41,15 @@ async function labelCanvas(file, long = 1600) {
     return c;
   } finally { URL.revokeObjectURL(u); }
 }
-// the lines of text on the photo, each with its box; the baseline runs along the box's bottom edge
+// the lines of text on the photo, each with its box; the baseline runs along the box's bottom edge.
+// q keeps the four corners (top left, top right, bottom right, bottom left), to mark the photo with later.
 async function ocrRead(canvas, onProg) {
   const p = await ocrInit(); ocrProg = onProg; onProg?.(0.05);
   try {
     const o = await p.ocr(canvas);
     return o.src.filter(s => s.text.trim()).map(s => {
       const xs = s.box.map(q => q[0]), ys = s.box.map(q => q[1]);
-      return { t: s.text.trim(), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), bl: { x0: s.box[3][0], y0: s.box[3][1], x1: s.box[2][0], y1: s.box[2][1] } };
+      return { t: s.text.trim(), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), bl: { x0: s.box[3][0], y0: s.box[3][1], x1: s.box[2][0], y1: s.box[2][1] }, q: s.box.map(c => [c[0], c[1]]) };
     });
   } finally { ocrProg = null; }
 }
@@ -58,18 +59,32 @@ async function ocrRead(canvas, onProg) {
 // with its value in between. The reader returns each line with its box; rows are rebuilt from where the
 // lines sit, after taking out the photo's tilt.
 function labelLayout(words) {
-  if (!words.length) return { rows: [], segs: [], h: 10 };
+  if (!words.length) return { rows: [], parts: [], segs: [], h: 10 };
   const mid = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
   const bls = words.map(w => w.bl).filter(b => b && b.x1 - b.x0 > 150);
   const slope = bls.length ? mid(bls.map(b => (b.y1 - b.y0) / (b.x1 - b.x0))) : 0, h = mid(words.map(w => w.y1 - w.y0)) || 10;
-  const segs = words.map(w => ({ t: lbClean(w.t), x0: w.x0, x1: w.x1, yc: (w.y0 + w.y1) / 2 - slope * (w.x0 + w.x1) / 2 })).sort((a, b) => a.yc - b.yc);
+  const segs = words.map(w => ({ t: lbClean(w.t), x0: w.x0, x1: w.x1, yc: (w.y0 + w.y1) / 2 - slope * (w.x0 + w.x1) / 2, q: w.q })).sort((a, b) => a.yc - b.yc);
   const rows = [];
   for (const s of segs) {
     const r = rows[rows.length - 1];
     if (r && Math.abs(s.yc - r.yc) < h * 0.55) { r.ss.push(s); r.yc += (s.yc - r.yc) / r.ss.length; } else rows.push({ yc: s.yc, ss: [s] });
   }
-  return { rows: rows.map(r => r.ss.sort((a, b) => a.x0 - b.x0).map(s => s.t).join(' ')), segs, h };
+  // parts: where each line of text starts in its row, so a number found in a row can be traced back to its line
+  const parts = rows.map(r => { let o = 0; return r.ss.sort((a, b) => a.x0 - b.x0).map(s => { const p = { s, a: o }; o += s.t.length + 1; return p; }); });
+  return { rows: parts.map(ps => ps.map(p => p.s.t).join(' ')), parts, segs, h };
 }
+// the line of text under character pos of a row, and where in that line: { s, i }
+function lbSegAt(lay, row, pos) {
+  for (const p of lay.parts?.[row] || []) if (pos >= p.a && pos < p.a + p.s.t.length) return { s: p.s, i: pos - p.a };
+  return null;
+}
+// the same in text made of all the rows joined by one character
+function lbSegAtJoined(lay, pos) {
+  for (let r = 0; r < lay.rows.length; r++) { const n = lay.rows[r].length; if (pos < n) return lbSegAt(lay, r, pos); pos -= n + 1; }
+  return null;
+}
+// a spot on the photo: n characters from where { s, i } points
+const lbSpot = (w, n) => w && { s: w.s, i: w.i, n };
 
 // ---------- the numbers ----------
 // Names in the Nordic languages, English, German, Dutch and French as they appear on EU labels, with the
@@ -94,19 +109,20 @@ function lbClean(s) {
 // the first number after a name, as read: digits and the unit after them (g, a g read as 9, or none).
 // mg, µg, % and kJ are not macros. When another nutrient's name comes first, the number belongs to that one.
 function lbValue(s) {
-  let m = s.match(/(<\s*)?(\d{1,3}(?:\.\d{1,2})?)(\s*)(mg|µg|ug|mcg|%|kj|k\s?ca\S|g|9(?!\d))?/iu);
+  let m = s.match(/(<\s*)?(\d{1,3}(?:\.\d{1,2})?)(\s*)(mg|µg|ug|mcg|%|kj|k\s?ca\S|g|9(?!\d))?/iu), base = 0;
   if (!m || m.index > 60 || LB_ANY.test(s.slice(0, m.index))) return null;
   if (m[2] === '9' && !m[4]) { // "g 46" read as "9 46": the unit comes first on some labels
-    const n = s.slice(m.index + m[0].length).match(/^\s*(<\s*)?(\d{1,3}(?:\.\d{1,2})?)(\s*)(mg|µg|ug|mcg|%|kj|k\s?ca\S|g|9(?!\d))?/iu); if (n) m = n;
+    const b = m.index + m[0].length, n = s.slice(b).match(/^\s*(<\s*)?(\d{1,3}(?:\.\d{1,2})?)(\s*)(mg|µg|ug|mcg|%|kj|k\s?ca\S|g|9(?!\d))?/iu); if (n) { m = n; base = b; }
   }
   if (m[4] && !/^(g|9)$/i.test(m[4])) return null;
-  return { raw: m[2], unit: (m[4] || '').toLowerCase() === 'g' || m[4] === '9' && m[3] ? 'g' : '', lt: !!m[1] };
+  // at: where the number starts in s; len: the number with its unit, to mark on the photo
+  return { raw: m[2], unit: (m[4] || '').toLowerCase() === 'g' || m[4] === '9' && m[3] ? 'g' : '', lt: !!m[1], at: base + m.index + m[0].indexOf(m[2]), len: m[2].length + (m[4] ? m[3].length + m[4].length : 0) };
 }
 // What a value read from a photo may have been, most likely first: as read; without a g read as 9
 // ("629" for "62g" or "6,2g"); with a decimal comma the reader dropped ("47" for "4,7", "10g" for "1,0g");
 // and without a unit in front read as 9 ("94.7" for "g 4,7").
 function lbCands(x, mods0 = 0) {
-  const out = [], add = (v, mods) => { if (v <= 100 && !out.some(o => o.v === v)) out.push({ v, mods: mods + mods0 }); }, s = x.raw;
+  const out = [], add = (v, mods) => { if (v <= 100 && !out.some(o => o.v === v)) out.push({ v, mods: mods + mods0, x }); }, s = x.raw;
   if (/^\d{1,2}\.\d\d$/.test(s) && +s >= 1) add(+s.slice(0, -1), 0); // "26.78": macros have one decimal, the last digit was the g
   add(+s, 0);
   if (!x.unit && /\d9$/.test(s)) { const t = s.slice(0, -1).replace(/\.$/, ''); add(+t, 1); if (/^\d{2,3}$/.test(t)) add(+t / 10, 2); }
@@ -114,21 +130,23 @@ function lbCands(x, mods0 = 0) {
   if (/^9\d/.test(s)) add(+s.slice(1), 1);
   return out;
 }
-// a line that names nutrient k, and not as an "of which" line
-function lbNames(t, key) {
-  if (LB_SUB0.test(t)) return false;
+// where a line names nutrient k, and not as an "of which" line: { i, n }, or null
+function lbNameAt(t, key) {
+  if (LB_SUB0.test(t)) return null;
   key.lastIndex = 0; let k;
-  while ((k = key.exec(t))) { const at = k.index + k[1].length; if (!LB_SUB.test(t.slice(Math.max(0, at - 28), at).replace(/^.*\d/s, ''))) return true; }
-  return false;
+  while ((k = key.exec(t))) { const at = k.index + k[1].length; if (!LB_SUB.test(t.slice(Math.max(0, at - 28), at).replace(/^.*\d/s, ''))) return { i: at, n: k[2].length }; }
+  return null;
 }
-function lbFind(rows, key) {
-  for (const s of rows) {
-    key.lastIndex = 0; let k;
+// the value after a name in rows of text; spot(row, pos) says where a character sits on the photo.
+// w holds the spots of the value (v) and of the name (nm).
+function lbFind(rows, key, spot = () => null) {
+  for (let ri = 0; ri < rows.length; ri++) {
+    const s = rows[ri]; key.lastIndex = 0; let k;
     while ((k = key.exec(s))) {
       const at = k.index + k[1].length, before = s.slice(Math.max(0, at - 28), at).replace(/^.*\d/s, '');
       if (LB_SUB.test(before)) continue; // "hvorav mettede fett", "saturated fat"
-      const val = lbValue(s.slice(at + k[2].length));
-      if (val) return val;
+      const off = at + k[2].length, val = lbValue(s.slice(off));
+      if (val) return { ...val, w: { v: lbSpot(spot(ri, off + val.at), val.len), nm: lbSpot(spot(ri, at), k[2].length) } };
     }
   }
   return null;
@@ -143,30 +161,33 @@ function lbGeo(segs, h) {
     for (const l of names) { if (l.x0 >= v.x0 - h) continue; const d = Math.abs(l.yc - v.yc); if (d < bd) { bd = d; best = l; } }
     if (best) { if (!own.has(best)) own.set(best, []); own.get(best).push(v); }
   }
-  const first = l => (own.get(l) || []).sort((a, b) => a.x0 - b.x0).map(v => lbValue(' ' + v.t)).find(Boolean);
+  const first = l => { for (const v of (own.get(l) || []).sort((a, b) => a.x0 - b.x0)) { const x = lbValue(' ' + v.t); if (x) return { ...x, w: { v: { s: v, i: x.at - 1, n: x.len } } }; } return null; };
   for (const k of ['p', 'c', 'fat', 'fib']) for (const l of names) {
-    if (!lbNames(l.t, LB_KEY[k])) continue;
+    const nm = lbNameAt(l.t, LB_KEY[k]); if (!nm) continue;
     let v = first(l);
     // "Kolhydrat/ Kulhydrat/" over "Angliavandeniai 54g": the next line goes on with the name and holds the value
     if (!v && !own.has(l)) {
       const next = names.find(n => n.yc > l.yc && n.yc - l.yc < 1.8 * h && Math.abs(n.x0 - l.x0) < 3 * h);
       if (next && !LB_ANY.test(next.t)) v = first(next);
     }
-    if (v) { out[k] = v; break; }
+    if (v) { v.w.nm = { s: l, ...nm }; out[k] = v; break; }
   }
   return out;
 }
+// the calories, with where the number is: row, pos (in that row) and len
 function lbEnergy(rows) {
-  const ok = rows.filter(r => !LB_REF.test(r));
+  const ok = rows.map((t, row) => ({ t, row })).filter(r => !LB_REF.test(r.t));
+  // the number is group g of match m: it ends the match (end), or no digit comes before it in the match
+  const got = (r, m, g, end) => ({ kcal: +m[g].replace(/\s/g, ''), row: r.row, pos: m.index + (end ? m[0].length - m[g].length : m[0].indexOf(m[g])), len: m[g].length });
   for (const r of ok) { // "Energi kJ/kcal 1567/372"
-    let m = r.match(/kj\s*[/|]\s*kcal\D{0,12}(\d{2,4})\s*[/|]\s*(\d{1,3})(?!\d)/i); if (m) return { kcal: +m[2] };
-    m = r.match(/kcal\s*[/|]\s*kj\D{0,12}(\d{1,3})\s*[/|]\s*(\d{2,4})(?!\d)/i); if (m) return { kcal: +m[1] };
+    let m = r.t.match(/kj\s*[/|]\s*kcal\D{0,12}(\d{2,4})\s*[/|]\s*(\d{1,3})(?!\d)/i); if (m) return got(r, m, 2, true);
+    m = r.t.match(/kcal\s*[/|]\s*kj\D{0,12}(\d{1,3})\s*[/|]\s*(\d{2,4})(?!\d)/i); if (m) return got(r, m, 1);
   }
   // "372 kcal"; not the kJ value in "kJ 268 kcal 64", where the unit comes first
-  for (const r of ok) for (const m of r.matchAll(/(kj\W{0,3})?(\d{1,3}(?:\.\d)?)\s*k\s?(?:ca[l1iI|]|al(?![\p{L}]))/giu)) if (!m[1] || /\d\s*$/.test(r.slice(0, m.index))) return { kcal: +m[2] };
-  for (const r of ok) { const m = r.match(/k\s?ca[l1iI|]\W{0,3}(\d{2,3})(?![\d.])/i); if (m) return { kcal: +m[1] }; } // "kcal 482"
-  for (const r of ok) { const m = r.match(/(\d{1,2}\s\d{3}|\d{2,4})\s*kj/i); if (m) return { kcal: +m[1].replace(/\s/g, '') / 4.184, fromKj: true }; }
-  for (const r of ok) { const m = r.match(/calories\D{0,6}(\d{1,3})(?!\d)/i); if (m) return { kcal: +m[1] }; }
+  for (const r of ok) for (const m of r.t.matchAll(/(kj\W{0,3})?(\d{1,3}(?:\.\d)?)\s*k\s?(?:ca[l1iI|]|al(?![\p{L}]))/giu)) if (!m[1] || /\d\s*$/.test(r.t.slice(0, m.index))) return got(r, m, 2);
+  for (const r of ok) { const m = r.t.match(/k\s?ca[l1iI|]\W{0,3}(\d{2,3})(?![\d.])/i); if (m) return got(r, m, 1, true); } // "kcal 482"
+  for (const r of ok) { const m = r.t.match(/(\d{1,2}\s\d{3}|\d{2,4})\s*kj/i); if (m) { const o = got(r, m, 1); return { ...o, kcal: o.kcal / 4.184, fromKj: true, kj: o.kcal }; } }
+  for (const r of ok) { const m = r.t.match(/calories\D{0,6}(\d{1,3})(?!\d)/i); if (m) return got(r, m, 1, true); }
   return {};
 }
 // a layout (or plain rows of text) in; values per 100 g, or per serving when the label only gives that, out,
@@ -174,12 +195,13 @@ function lbEnergy(rows) {
 function labelParse(lay) {
   if (Array.isArray(lay)) lay = { rows: lay.map(lbClean), segs: [], h: 10 };
   const rows = lay.rows, all = rows.join('\n'), geo = lbGeo(lay.segs, lay.h), flat = [rows.join(' ')];
-  const e = lbEnergy(rows), r = { kcal: e.kcal != null ? Math.round(e.kcal) : null, fromKj: !!e.fromKj }, cand = {};
+  const e = lbEnergy(rows), r = { kcal: e.kcal != null ? Math.round(e.kcal) : null, fromKj: !!e.fromKj, kj: e.kj }, cand = {}, pick = {};
+  const inRow = (ri, pos) => lbSegAt(lay, ri, pos), inAll = (ri, pos) => lbSegAtJoined(lay, pos);
   for (const k of ['p', 'c', 'fat', 'fib']) {
     // by position first, then on the same row, then across rows for labels written as running text
     const list = [];
-    for (const [v, m] of [[geo[k], 0], [lbFind(rows, LB_KEY[k]), 0.5], [lbFind(flat, LB_KEY[k]), 1]]) if (v) for (const c of lbCands(v, m)) if (!list.some(o => o.v === c.v)) list.push(c);
-    cand[k] = list; r[k] = list[0]?.v ?? null;
+    for (const [v, m] of [[geo[k], 0], [lbFind(rows, LB_KEY[k], inRow), 0.5], [lbFind(flat, LB_KEY[k], inAll), 1]]) if (v) for (const c of lbCands(v, m)) if (!list.some(o => o.v === c.v)) list.push(c);
+    cand[k] = list; r[k] = list[0]?.v ?? null; pick[k] = list[0] || null;
   }
   const per100 = all.match(/100\s*(g|ml|gram)(?![\p{L}])/iu), srv = !per100 && all.match(/serving size\D{0,25}(\d{1,3})\s*g/i);
   r.per = per100 ? (per100[1].toLowerCase() === 'ml' ? '100ml' : '100g') : srv ? 'serving' : '100g';
@@ -192,26 +214,39 @@ function labelParse(lay) {
     for (const p of cand.p) for (const c of cand.c) for (const fat of cand.fat) for (const fib of cand.fib.length ? cand.fib : [{ v: null, mods: 0 }]) {
       const t = { p: p.v, c: c.v, fat: fat.v, fib: fib.v }, mods = p.mods + c.mods + fat.mods + fib.mods, e2 = err(t);
       if (t.p + t.c + t.fat > 101 || e2 > tol()) continue;
-      if (!best || mods < best.mods || mods === best.mods && e2 < best.e) best = { t, mods, e: e2 };
+      if (!best || mods < best.mods || mods === best.mods && e2 < best.e) best = { t, mods, e: e2, pk: { p, c, fat, fib: fib.x ? fib : null } };
     }
-    if (best) Object.assign(r, best.t);
+    if (best) { Object.assign(r, best.t); Object.assign(pick, best.pk); }
   }
   // one macro without its name (the reader missed it): the calories say what it should be; take a number
   // on the label that matches, else only suggest it
   const miss = ['p', 'c', 'fat'].filter(k => r[k] == null);
   if (r.kcal && miss.length === 1) {
-    const k = miss[0], nums = [...all.matchAll(/(\d{1,3}(?:\.\d{1,2})?)\s*g(?![\p{L}])/giu)].map(m => +m[1]);
+    const k = miss[0], nums = [...all.matchAll(/(\d{1,3}(?:\.\d{1,2})?)\s*g(?![\p{L}])/giu)].map(m => ({ v: +m[1], raw: m[1], at: m.index, len: m[0].length }));
     let best = null;
     for (const fib of cand.fib.length ? cand.fib : [{ v: null }]) {
       const want = (r.kcal - est({ ...r, fib: fib.v, [k]: 0 })) / KC[k];
       if (want < 0 || want > 100) continue;
       // a small amount is too easy to match with the salt, so it is only suggested
-      const hit = want < 2 ? null : nums.filter(v => Math.abs(v - want) <= want * 0.08).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
-      if (hit != null) { best = { hit, fib: fib.v }; break; }
-      if (!best) best = { want, fib: fib.v };
+      const hit = want < 2 ? null : nums.filter(n => Math.abs(n.v - want) <= want * 0.08).sort((a, b) => Math.abs(a.v - want) - Math.abs(b.v - want))[0];
+      if (hit) { best = { hit, fib }; break; }
+      if (!best) best = { want, fib };
     }
-    if (best?.hit != null) Object.assign(r, { [k]: best.hit, fib: best.fib, guessed: k });
+    if (best?.hit) {
+      const h = best.hit;
+      Object.assign(r, { [k]: h.v, fib: best.fib.v, guessed: k });
+      pick[k] = { v: h.v, x: { raw: h.raw, w: { v: lbSpot(lbSegAtJoined(lay, h.at), h.len) } } }; pick.fib = best.fib.x ? best.fib : null;
+    }
     else if (best) r.hint = { k, v: Math.round(best.want * 10) / 10 };
+  }
+  // where each number was read, to mark on the photo (w: { v, nm } spots), and the text read when it was taken
+  // as something else ("47" taken as 4.7)
+  r.where = {}; r.read = {};
+  if (r.kcal != null && e.row != null) r.where.kcal = { v: lbSpot(lbSegAt(lay, e.row, e.pos), e.len) };
+  for (const k of ['p', 'c', 'fat', 'fib']) {
+    const x = r[k] != null && pick[k]?.v === r[k] ? pick[k].x : null; if (!x) continue;
+    if (x.w) r.where[k] = x.w;
+    if (+x.raw !== r[k]) r.read[k] = x.raw;
   }
   r.found = ['kcal', 'p', 'c', 'fat'].filter(k => r[k] != null);
   r.mismatch = !!(r.kcal && r.found.length === 4 && err(r) > tol());
@@ -219,15 +254,100 @@ function labelParse(lay) {
   return r;
 }
 
-// ---------- the sheet: take or choose a photo, read it, hand the values on ----------
+// ---------- the photo, marked where each number was read ----------
+// key, name, unit, the letter on the photo
+const LB_ITEMS = [['kcal', 'Calories', 'kcal', 'K'], ['p', 'Protein', 'g', 'P'], ['c', 'Carbs', 'g', 'C'], ['fat', 'Fat', 'g', 'F'], ['fib', 'Fiber', 'g', 'Fi']];
+const lbClr = k => k === 'fib' ? CLR.gold : CLR[k];
+// the rough width of a character, in text heights, to find a number inside its line's box
+const lbCw = ch => /[.,:;'|!iIl ]/.test(ch) ? 0.3 : /[mwMW%]/.test(ch) ? 0.85 : /[A-Z]/.test(ch) ? 0.68 : 0.55;
+// the corners of a spot: the part of its line's box that holds those characters, a little padded
+function lbQuad(sp) {
+  const q = sp?.s?.q; if (!q || !sp.n) return null;
+  const w = sp.s.t.split('').map(lbCw), upTo = n => w.slice(0, n).reduce((a, b) => a + b, 0), tot = upTo(w.length) || 1;
+  const bw = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) || 1, bh = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), pad = 0.2 * bh / bw;
+  const fa = Math.max(0, upTo(sp.i) / tot - pad), fb = Math.min(1, upTo(sp.i + sp.n) / tot + pad);
+  const L = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  return [L(q[0], q[1], fa), L(q[0], q[1], fb), L(q[3], q[2], fb), L(q[3], q[2], fa)];
+}
+// the part of the photo with the numbers, each number framed in its colour with its letter beside it, and its
+// name framed with a dashed line; the rest a little darker. A JPEG data URL, or null when nothing can be marked.
+function labelShot(cv, r) {
+  const marks = [];
+  for (const [k] of LB_ITEMS) {
+    const w = r.where?.[k]; if (!w) continue;
+    const v = lbQuad(w.v), nm = lbQuad(w.nm);
+    if (v) marks.push({ k, q: v, val: true });
+    if (nm) marks.push({ k, q: nm });
+  }
+  if (!marks.some(m => m.val)) return null;
+  const W = cv.width, H = cv.height, xs = marks.flatMap(m => m.q.map(p => p[0])), ys = marks.flatMap(m => m.q.map(p => p[1]));
+  const pad = 24 + 0.04 * Math.max(W, H);
+  let x0 = Math.max(0, Math.min(...xs) - pad), x1 = Math.min(W, Math.max(...xs) + pad), y0 = Math.max(0, Math.min(...ys) - pad), y1 = Math.min(H, Math.max(...ys) + pad);
+  // never a thin strip on a phone screen
+  const grow = (a, b, want, max) => { const d = want - (b - a); if (d <= 0) return [a, b]; a -= d / 2; b += d / 2; if (a < 0) { b -= a; a = 0; } if (b > max) { a -= b - max; b = max; } return [Math.max(0, a), Math.min(max, b)]; };
+  [y0, y1] = grow(y0, y1, (x1 - x0) * 0.5, H); [x0, x1] = grow(x0, x1, (y1 - y0) * 0.6, W);
+  const k = Math.min(1.5, 1400 / (x1 - x0), 2000 / (y1 - y0)), ow = Math.round((x1 - x0) * k), oh = Math.round((y1 - y0) * k);
+  const out = document.createElement('canvas'); out.width = ow; out.height = oh;
+  const x = out.getContext('2d'), P = p => [(p[0] - x0) * k, (p[1] - y0) * k];
+  const path = q => { x.beginPath(); q.map(P).forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); };
+  const photo = () => x.drawImage(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, ow, oh);
+  // dim the rest less on a dark photo, so its text stays readable
+  const t = document.createElement('canvas'); t.width = t.height = 24;
+  const tx = t.getContext('2d', { willReadFrequently: true }); tx.drawImage(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, 24, 24);
+  const d = tx.getImageData(0, 0, 24, 24).data; let lum = 0; for (let i = 0; i < d.length; i += 4) lum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+  lum /= d.length / 4;
+  photo(); x.fillStyle = `rgba(0,0,0,${(0.38 * Math.min(1, Math.max(0.25, (lum - 40) / 110))).toFixed(2)})`; x.fillRect(0, 0, ow, oh);
+  for (const m of marks) { x.save(); path(m.q); x.clip(); photo(); x.restore(); }
+  // sizes in screen points: the picture is shown about 360 wide and at most about 470 tall
+  const u = Math.max(ow / 360, oh / 470), lw = 2 * u;
+  x.lineJoin = 'round';
+  for (const m of marks) {
+    const w = m.val ? lw : lw * 0.75;
+    path(m.q); x.setLineDash(m.val ? [] : [w * 2.5, w * 1.8]);
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = w + 2 * u; x.stroke();
+    x.strokeStyle = lbClr(m.k); x.lineWidth = w; x.stroke();
+  }
+  x.setLineDash([]); x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const m of marks.filter(m => m.val)) {
+    const q = m.q.map(P), hgt = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), rad = Math.min(12 * u, Math.max(7 * u, hgt * 0.55));
+    const ly = (q[0][1] + q[3][1]) / 2, lx = (q[0][0] + q[3][0]) / 2, rx = (q[1][0] + q[2][0]) / 2, gap = rad + 3 * u;
+    let cx = lx - gap; if (cx - rad < 0) cx = Math.min(ow - rad, rx + gap);
+    const cy = Math.min(oh - rad, Math.max(rad, ly));
+    x.beginPath(); x.arc(cx, cy, rad, 0, 2 * Math.PI); x.fillStyle = lbClr(m.k); x.fill();
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 1.5 * u; x.stroke();
+    const l = LB_ITEMS.find(i => i[0] === m.k)[3];
+    x.fillStyle = '#000'; x.font = `800 ${Math.round(rad * (l.length > 1 ? 0.95 : 1.2))}px "Inter Tight", system-ui, sans-serif`; x.fillText(l, cx, cy + rad * 0.05);
+  }
+  return out.toDataURL('image/jpeg', 0.85);
+}
+
+// ---------- the sheet: take or choose a photo, read it, check where each number was read, hand them on ----------
 let LBS = null;
-// onDone(result, thumbnail data URL)
+// onDone(result, marked photo as a data URL)
 function openLabel(onDone) {
   LBS = { onDone, busy: false, msg: '', pct: 0 };
   ocrInit().catch(() => {}); // start loading the reader while the camera is up
   openSheet({ id: 'label', title: 'Read nutrition label', live: true, render: labelBody, cleanup: () => { LBS = null; } });
 }
+const lbPer = r => r.per === 'serving' ? `Per serving (${fmtG(r.serving)})` : r.per === '100ml' ? 'Per 100 ml' : 'Per 100 g';
+// what was read, with the photo marked, before it goes into the food editor
+function labelCheck(r) {
+  const row = ([k, name, unit, l]) => {
+    const v = r[k], note = v == null ? (r.hint?.k === k ? `About ${nstr(r.hint.v, 1)} g, from the calories. Type it in.` : '')
+      : k === 'kcal' && r.fromKj ? `Worked out from ${Math.round(r.kj)} kJ` : r.read[k] != null ? `Read as “${esc(r.read[k])}”` : r.guessed === k ? 'Its name was not found: the number that fits the calories' : '';
+    return `<div class="lb-r"><i style="--c:${lbClr(k)}" aria-hidden="true">${l}</i><span class="grow">${name}${note ? `<span class="d">${note}</span>` : ''}</span><b class="num">${v != null ? `${nstr(v, 1)} ${unit}` : '<span class="muted">Not found</span>'}</b></div>`;
+  };
+  return `${LBS.shot ? `<div class="lb-shot" data-a="lbPan"><img src="${LBS.shot}" alt="Your photo, with each number marked where it was read"></div>
+      <div class="muted xs mt8">Each number is framed where it was read, its name with a dashed line. Tap the photo to zoom.</div>`
+      : `<div class="lb-prev"><img src="${LBS.thumb}" alt=""></div>`}
+    <div class="lbl mt12">${lbPer(r)}</div>
+    <div class="lb-read">${LB_ITEMS.filter(([k]) => k !== 'fib' || r.fib != null).map(row).join('')}</div>
+    ${r.mismatch ? `<div class="warnline">${ic('warn', 'sm')}<span>The macros add up to ${r.est} kcal, not ${r.kcal}. One number may be misread.</span></div>` : ''}
+    <button class="btn pri block mt16" data-a="lbUse">Use these numbers</button>
+    <label class="btn block mt8">${ic('camera', 'sm')}Take a new photo<input type="file" accept="image/*" capture="environment" class="hide" data-ch="lbFile"></label>`;
+}
 function labelBody() {
+  if (LBS?.res && !LBS.busy) return labelCheck(LBS.res);
   if (LBS?.busy) return `<div class="lb-prev">${LBS.thumb ? `<img src="${LBS.thumb}" alt="">` : ''}</div>
     <div class="lb-st" role="status"><span id="lb-msg">${esc(LBS.msg)}</span><span class="lb-bar"><i id="lb-bar" style="width:${(LBS.pct * 100).toFixed(0)}%"></i></span></div>`;
   return `<p class="muted sm" style="margin-top:0">Take a photo of the nutrition table. Fill the frame with it, keep the text level and avoid glare.</p>
@@ -242,7 +362,7 @@ function lbShow(msg, pct) {
 }
 C.lbFile = async el => {
   const file = el.files?.[0], st = LBS; el.value = ''; if (!file || !st || st.busy) return;
-  st.busy = true; st.err = ''; st.msg = 'Getting the photo ready'; st.pct = 0; refreshSheet('label');
+  st.busy = true; st.err = ''; st.res = null; st.shot = null; st.msg = 'Getting the photo ready'; st.pct = 0; refreshSheet('label');
   try {
     const cv = await labelCanvas(file);
     const th = document.createElement('canvas'), k = Math.min(1, 900 / cv.width); th.width = Math.round(cv.width * k); th.height = Math.round(cv.height * k);
@@ -253,9 +373,8 @@ C.lbFile = async el => {
     if (LBS !== st) return;
     const res = labelParse(labelLayout(lines));
     if (!res.found.length) { st.busy = false; st.err = 'No calories or macros found. Try again closer, with the table filling the photo and the text level.'; refreshSheet('label'); return; }
-    const done = st.onDone, thumb = st.thumb;
-    closeSheet(sheetById('label'), true);
-    done(res, thumb);
+    try { st.shot = labelShot(cv, res); } catch (e) { console.warn('label marks', e); }
+    st.res = res; st.busy = false; refreshSheet('label');
   } catch (e) {
     console.warn('label', e);
     if (LBS !== st) return;
@@ -265,13 +384,24 @@ C.lbFile = async el => {
     refreshSheet('label');
   }
 };
+A.lbUse = () => {
+  const st = LBS; if (!st?.res || st.busy) return;
+  closeSheet(sheetById('label'), true);
+  st.res.marked = !!st.shot; st.onDone(st.res, st.shot || st.thumb);
+};
+// zoom in on the place tapped, and pan with a finger; tap again to see all of it
+A.lbPan = (el, e) => {
+  const img = el.querySelector('img'); if (!img) return;
+  const b = img.getBoundingClientRect(), fx = e?.clientX ? (e.clientX - b.left) / b.width : 0.5, fy = e?.clientY ? (e.clientY - b.top) / b.height : 0.5;
+  if (el.classList.toggle('zoom')) { el.scrollLeft = fx * img.offsetWidth - el.clientWidth / 2; el.scrollTop = fy * img.offsetHeight - el.clientHeight / 2; }
+};
 A.lbZoom = el => el.classList.toggle('big');
 
 // the note on top of the food editor: the photo next to what was read, and what to check
 function labelNote(r, thumb) {
   const miss = ['kcal', 'p', 'c', 'fat'].filter(k => r[k] == null).map(k => ({ kcal: 'calories', p: 'protein', c: 'carbs', fat: 'fat' })[k]);
   const per = r.per === 'serving' ? `per serving (${fmtG(r.serving)})` : r.per === '100ml' ? 'per 100 ml, saved as 100 g' : 'per 100 g';
-  return `${thumb ? `<img class="lb-thumb" src="${thumb}" alt="Your photo of the label" data-a="lbZoom" title="Tap to enlarge">` : ''}<b>Read from your photo, ${per}.</b> Check each number against the label before saving.`
+  return `${thumb ? `<img class="lb-thumb" src="${thumb}" alt="Your photo of the label, marked where each number was read" data-a="lbZoom" title="Tap to enlarge">` : ''}<b>Read from your photo, ${per}.</b> ${r.marked ? 'Tap the photo to see where each number was read.' : 'Check each number against the label before saving.'}`
     + (miss.length ? `<br>Not found: ${miss.join(', ')}. Type ${miss.length > 1 ? 'them' : 'it'} in.` : '')
     + (r.mismatch ? `<br><span class="red">The macros add up to ${r.est} kcal, not ${r.kcal}. One number may be misread.</span>` : '')
     + (r.fromKj ? '<br>Calories worked out from kJ.' : '');

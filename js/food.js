@@ -185,7 +185,7 @@ function foodEdBody() {
       <label class="fld"><span>Fiber (optional)</span>${unitIn('fe-fib', FE._fib, 'g', { dec: 1, on: 'fe', attrs: 'data-k="_fib"', label: 'Fiber' })}</label>
     </div>
     <div class="muted sm" id="fe-auto">${feAuto()}</div>
-    <div class="fld mt12"><span>Barcode (optional)</span><div class="row"><input id="fe-bc" class="in num grow" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(FE._bc)}" data-on="fe" data-k="_bc" placeholder="Scan it to find this food in one step" aria-label="Barcode"><button class="btn sq" data-a="feScan" aria-label="Scan barcode">${ic('barcode')}</button></div></div>
+    <div class="fld mt12"><span>Barcode (optional)</span><div class="row"><input id="fe-bc" class="in num grow" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(FE._bc)}" data-on="fe" data-k="_bc" placeholder="Scan it to find this food in one step" aria-label="Barcode"><button class="btn sq" data-a="feScan" aria-label="Scan barcode">${ic('barcode')}</button></div>${FE._bcLook ? '<div class="muted xs mt8" id="fe-bcst" role="status">Looking up the name on Open Food Facts…</div>' : ''}</div>
     <div class="li-in"><span class="grow">Favorite<span class="d">Shown near the top of search</span></span>${sw('fe-fav', FE.fav, 'feFav')}</div>
     <div class="row mt16">${foodMap().has(FE.id) ? `<button class="btn danger" data-a="feDel" aria-label="Delete food">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="feSave">Save</button></div>`;
 }
@@ -193,7 +193,36 @@ const feNum = k => { const v = num(FE[k]); return Number.isFinite(v) && v >= 0 ?
 function feAuto() { const k = num(FE._kcal); if (Number.isFinite(k) && k > 0) return ''; const a = feNum('_p') * 4 + feNum('_c') * 4 + feNum('_fat') * 9; return a ? `Calories from macros: ${Math.round(a)} kcal` : 'Leave calories blank to work them out from the macros (4 / 4 / 9).'; }
 I.fe = el => { FE[el.dataset.k] = el.value; const a = $('#fe-auto'); if (a) a.textContent = feAuto(); };
 C.feFav = el => { FE.fav = el.checked; };
-A.feScan = () => openScan(code => { FE._bc = code; refreshSheet('foodEd'); });
+// A barcode scanned in the editor: the macros typed in stay as they are, and only the name comes from Open Food
+// Facts. A new food with no macros yet takes all of the database's values, as when a food starts from a scan.
+A.feScan = () => openScan(code => {
+  const fe = FE; if (!fe) return;
+  fe._bc = code;
+  if (navigator.onLine === false) { refreshSheet('foodEd'); toast('Barcode added. Offline, so the name was not looked up.'); return; }
+  const blank = !foodMap().has(fe.id) && ['_kcal', '_p', '_c', '_fat'].every(k => !String(fe[k] ?? '').trim());
+  fe._bcLook = true; refreshSheet('foodEd');
+  feFromCode(fe, code, blank);
+});
+async function feFromCode(fe, code, blank) {
+  let p;
+  try { p = await offProduct(code); } catch (e) { console.warn('lookup', e); p = undefined; }
+  if (FE !== fe || fe._bc !== code) return; // the editor closed, or the barcode was changed meanwhile
+  fe._bcLook = false; $('#fe-bcst')?.remove();
+  if (p === undefined) { toast('Barcode added. Could not reach Open Food Facts for the name.'); return; }
+  if (p === null) { toast('Barcode added. Open Food Facts does not know it yet.'); return; }
+  const o = offToFood(p, code), x = o.pre;
+  if (blank && o.has) {
+    const n1 = v => v != null ? nstr(v, 1) : '';
+    Object.assign(fe, { name: x.name || fe.name, unit: 'g', _serv: nstr(gOut(x.serving), 1), servingName: x.servingName, _gpu: '', _kcal: n1(x.kcal), _p: n1(x.p), _c: n1(x.c), _fat: n1(x.fat), _fib: x.fib ? nstr(x.fib, 1) : '', _src: offNote(o) });
+    refreshSheet('foodEd'); toast('Filled in from Open Food Facts'); return;
+  }
+  const old = fe.name || '';
+  if (!x.name) { toast('Barcode added. Open Food Facts has no name for it.'); return; }
+  if (x.name === old.trim()) return;
+  const setName = n => { fe.name = n; const i = $('#fe-name'); if (i && FE === fe) i.value = n; };
+  setName(x.name);
+  toast(`Name from the barcode: ${esc(x.name)}. Your macros are kept.`, old.trim() ? { undo: () => setName(old) } : {});
+}
 A.feUnit = el => {
   const u = el.dataset.v; if (u === FE.unit) return;
   if (u === 'unit') { FE._gpu = FE._serv; FE._serv = '1'; } else { FE._serv = FE._gpu || nstr(gOut(100), 1); }

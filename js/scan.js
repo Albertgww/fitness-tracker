@@ -136,6 +136,12 @@ function offToFood(p, code) {
   return { pre: { name, serving: srv, servingName: srv !== 100 ? 'serving' : '', kcal: sc(per.kcal), p: sc(per.p), c: sc(per.c), fat: sc(per.fat), fib: sc(per.fib), barcode: code }, per, srv, has: ['kcal', 'p', 'c', 'fat'].some(k => per[k] != null) };
 }
 
+// the note on top of the food editor when the values come from Open Food Facts
+function offNote(o) {
+  const x = o.per, f1 = k => x[k] == null ? '–' : (k === 'kcal' ? Math.round(x[k]) : r1(x[k]));
+  return `From Open Food Facts. Check it against the label before saving.${o.srv !== 100 ? `<br>One serving is ${fmtG(o.srv)}. Per 100 g: <span class="num">${f1('kcal')} kcal · P ${f1('p')} · C ${f1('c')} · F ${f1('fat')}</span>` : ''}`;
+}
+
 // ---------- scan to log ----------
 // from Macros (Scan), the Add-to-meal picker or a meal's ingredient picker; ends in the amount sheet
 A.scanFood = () => openScan(foodFromCode);
@@ -156,9 +162,8 @@ async function foodFromCode(code) {
   closeSheet(wait, true);
   if (p === undefined) return blank('Could not reach Open Food Facts. Type it in, or tap Read label.');
   if (p === null) return blank('Not in Open Food Facts yet. Type it in or tap Read label: the next scan finds it.');
-  const o = offToFood(p, code), x = o.per, f1 = k => x[k] == null ? '–' : (k === 'kcal' ? Math.round(x[k]) : r1(x[k]));
-  const src = `From Open Food Facts. Check it against the label before saving.${o.srv !== 100 ? `<br>One serving is ${fmtG(o.srv)}. Per 100 g: <span class="num">${f1('kcal')} kcal · P ${f1('p')} · C ${f1('c')} · F ${f1('fat')}</span>` : ''}`;
-  openFoodEd(null, { pre: o.pre, src, log: true });
+  const o = offToFood(p, code);
+  openFoodEd(null, { pre: o.pre, src: offNote(o), log: true });
   if (!o.has) toast('Found it, but without nutrition values. Type them in, or tap Read label.');
   else if (!o.pre.name) toast('Found it, but without a name. Give it one.');
 }
