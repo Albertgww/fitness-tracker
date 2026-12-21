@@ -8,7 +8,7 @@ function workoutHome() {
   const { tpls, next, restToday } = tplOrder(), t = today();
   const n = weekCount(wkStart(t)), g = S.set.weeklyGoal, tr = trainStreaks(), doneToday = workoutDates().has(t);
   const others = tpls.filter(x => x !== next);
-  return `<header class="top"><div class="grow"><h1 class="h1">${_t`Workout`}</h1><div class="wk-sub"><button class="sub num goal-b" data-a="goalOpen" aria-label="${_t`${n} of ${g} workouts this week. Change the weekly goal`}">${_t`${n} of ${g} this week `}${ic('edit', 'xs')}</button><span class="streak-s">${ic('flame', 'xs fill')}<span class="num">${plural(tr.cur, 'week')}</span>${_t` streak`}</span></div></div></header>
+  return `<header class="top"><div class="grow"><h1 class="h1">${_t`Workout`}</h1><div class="wk-sub"><button class="sub num goal-b" data-a="weekGoalOpen" aria-label="${_t`${n} of ${g} workouts this week. Change the weekly goal`}">${_t`${n} of ${g} this week `}${ic('edit', 'xs')}</button><span class="streak-s">${ic('flame', 'xs fill')}<span class="num">${plural(tr.cur, 'week')}</span>${_t` streak`}</span></div></div></header>
   <section class="card glow hero-w" style="--g:${CLR.train}">
     ${next ? `<div class="next first"><div class="grow"><div class="next-h">${restToday ? _t('Rest day today · next') : _t('Next')}</div><div class="next-n">${esc(next.name)}</div></div><button class="icon-btn" data-a="tplMenu" data-id="${next.id}" aria-label="${_t`${esc(next.name)} options`}">${ic('more')}</button></div>
       <details class="next-ex"><summary>${plural(next.items.length, 'exercise')} · ${plural(sum(next.items, x => x.sets), 'set')}</summary>${tplEx(next)}</details>
@@ -120,7 +120,7 @@ function openRest() {
 }
 A.restOpen = () => openRest();
 // the weekly goal sets what counts toward the training streak
-A.goalOpen = () => openSheet({ id: 'goal', live: true, title: _t('Weekly goal'), render: () => `<div class="li-in" style="border:0;margin:0"><span class="grow">${_t`Workouts a week`}<span class="d">${_t`A week that reaches it keeps your streak going`}</span></span><div class="stepper"><button class="circ" data-a="goalAdj" data-v="-1" aria-label="${_t`Fewer`}" ${S.set.weeklyGoal <= 1 ? 'disabled' : ''}>${ic('minus', 'sm')}</button><b class="num">${S.set.weeklyGoal}</b><button class="circ" data-a="goalAdj" data-v="1" aria-label="${_t`More`}" ${S.set.weeklyGoal >= 7 ? 'disabled' : ''}>${ic('plus', 'sm')}</button></div></div>` });
+A.weekGoalOpen = () => openSheet({ id: 'weekGoal', live: true, title: _t('Weekly goal'), render: () => `<div class="li-in" style="border:0;margin:0"><span class="grow">${_t`Workouts a week`}<span class="d">${_t`A week that reaches it keeps your streak going`}</span></span><div class="stepper"><button class="circ" data-a="goalAdj" data-v="-1" aria-label="${_t`Fewer`}" ${S.set.weeklyGoal <= 1 ? 'disabled' : ''}>${ic('minus', 'sm')}</button><b class="num">${S.set.weeklyGoal}</b><button class="circ" data-a="goalAdj" data-v="1" aria-label="${_t`More`}" ${S.set.weeklyGoal >= 7 ? 'disabled' : ''}>${ic('plus', 'sm')}</button></div></div>` });
 A.restGo = el => Timer.start(+el.dataset.v);
 A.restGoCustom = () => { const v = Math.round(num($('#rest-cust')?.value)); if (!(v >= 5 && v <= 3600)) { shake($('#rest-cust')); toast(_t('Enter 5 to 3600 seconds')); return; } Timer.start(v); };
 A.restAdd = el => Timer.add(+el.dataset.v);
