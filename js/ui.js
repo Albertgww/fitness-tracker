@@ -108,6 +108,30 @@ function menu(title, items) { // items: [{icon,label,fn,danger,hide}]
 A.menuPick = el => { const s = sheetOf(el), it = s.items[+el.dataset.i]; closeSheet(s, true); it.fn(); };
 
 // ---------- components ----------
+// The start screen's ring (index.html) as a loader, drawn the same: 60 grey ticks, lit orange with its glow.
+// While waiting with no progress to show (loop), it fills tick by tick at the start screen's pace, holds,
+// then empties the same way: 3 s a round. With p (0 to 1) it follows real progress, as the start screen does.
+// t0 (a performance.now() time) keeps a round going where it was when the sheet draws itself again.
+const LD_N = 60, LD_T = 3000;
+const LD_TRACK = Array.from({ length: LD_N }, (_, i) => {
+  const a = (-90 + i / LD_N * 360) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return `<line x1="${(256 + 132 * c).toFixed(1)}" y1="${(256 + 132 * s).toFixed(1)}" x2="${(256 + 196 * c).toFixed(1)}" y2="${(256 + 196 * s).toFixed(1)}"/>`;
+}).join('');
+function ldRing(o = {}) {
+  const det = o.p != null, n = det ? Math.round(Math.max(0, Math.min(1, o.p)) * LD_N) : 0;
+  const e = o.t0 ? Math.round((performance.now() - o.t0) % LD_T) : 0;
+  let t = ''; for (let k = 0; k < LD_N; k++) t += `<i style="--k:${k}"${k < n ? ' class="on"' : ''}></i>`;
+  return `<div class="ld${det ? '' : ' loop'}${o.cls ? ' ' + o.cls : ''}"${o.id ? ` id="${o.id}"` : ''} role="progressbar" aria-label="${esc(o.label || 'Loading')}"${det ? ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(n / LD_N * 100)}"` : ''} data-n="${n}" style="--e:${e}ms"><svg viewBox="0 0 512 512" aria-hidden="true"><g stroke="#262626" stroke-width="8">${LD_TRACK}</g></svg>${t}</div>`;
+}
+// from a loop to real progress, or more of it: new ticks light one after another, never all at once
+function ldSet(el, p) {
+  if (!el) return;
+  const ts = el.querySelectorAll('i'), n = Math.round(Math.max(0, Math.min(1, p)) * ts.length);
+  const was = el.classList.contains('loop') ? 0 : +el.dataset.n || 0;
+  el.classList.remove('loop');
+  ts.forEach((x, k) => { const on = k < n; if (x.classList.contains('on') !== on) { x.style.transitionDelay = on && k >= was ? (k - was) * 20 + 'ms' : '0ms'; x.classList.toggle('on', on); } });
+  el.dataset.n = n; el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100'); el.setAttribute('aria-valuenow', String(Math.round(n / ts.length * 100)));
+}
 const seg = (act, opts, val, cls = '') => `<div class="seg ${cls}" role="tablist">${opts.map(([v, l]) => `<button role="tab" aria-selected="${v === val}" class="${v === val ? 'on' : ''}" data-a="${act}" data-v="${esc(v)}">${l}</button>`).join('')}</div>`;
 const sw = (id, on, ch, extra = '') => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} data-ch="${ch}" ${extra}><i></i></label>`;
 const numIn = (id, val, o = {}) => `<input id="${id}" class="in ${o.cls || ''}" type="text" inputmode="${o.dec ? 'decimal' : 'numeric'}" ${o.dec ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="${o.enter ? 'done' : 'next'}" value="${esc(val ?? '')}" placeholder="${esc(o.ph ?? '')}" ${o.on ? `data-on="${o.on}"` : ''} ${o.enter ? `data-enter="${o.enter}"` : ''} ${o.attrs || ''} aria-label="${esc(o.label || '')}">`;

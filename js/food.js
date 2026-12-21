@@ -9,7 +9,17 @@ function srvLabel(f) {
 // plural for serving names: 2 eggs, 2 slices, but 2 tbsp
 const srvPl = (n, name) => n <= 1 || /s$|(^|\s)(tbsp|tsp|whole|ml|oz|g)$/i.test(name) ? name : name + 's';
 const srvShort = f => f.kind === 'recipe' ? (f.portions > 1 ? 'portion' : 'whole') : (f.servingName || 'serving');
-const foodItem = (f, ctx) => `<div class="fi"><button class="main" data-a="pickFood" data-id="${esc(f.id)}" data-ctx="${ctx}"><span class="t">${esc(f.name)}${f.kind === 'recipe' ? '<span class="tag">Meal</span>' : ''}${f.seed ? '<span class="tag">Example</span>' : ''}${f.logged ? '<span class="tag">Logged</span>' : ''}</span><span class="s num">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal · P ${r0(f.p)} C ${r0(f.c)} F ${r0(f.fat)}</span></button>${f.logged ? '' : `<button class="star ${f.fav ? 'on' : ''}" data-a="favFood" data-id="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${!!f.fav}">${ic('star', f.fav ? 'fill' : '')}</button>`}</div>`;
+// ---------- checked by you ----------
+// A food saved in the food editor gets a check (chk): you typed or checked its numbers yourself. A meal has one
+// when every ingredient has. None for examples, food logged before, or a product a meal photo saved straight
+// from Open Food Facts: open it and save it to check it. Foods from before the check got it once, in migrate().
+function foodChk(f) {
+  if (!f || f.logged) return false;
+  if (f.kind === 'recipe') { const fm = foodMap(); return !!f.items?.length && f.items.every(it => it.foodId && fm.get(it.foodId)?.chk); }
+  return !!f.chk;
+}
+const CHK = `<span class="okc" role="img" aria-label="Checked by you" title="Checked by you">${ic('check')}</span>`;
+const foodItem = (f, ctx) => `<div class="fi"><button class="main" data-a="pickFood" data-id="${esc(f.id)}" data-ctx="${ctx}"><span class="t">${esc(f.name)}${foodChk(f) ? CHK : ''}${f.kind === 'recipe' ? '<span class="tag">Meal</span>' : ''}${f.seed ? '<span class="tag">Example</span>' : ''}${f.logged ? '<span class="tag">Logged</span>' : ''}</span><span class="s num">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal · P ${r0(f.p)} C ${r0(f.c)} F ${r0(f.fat)}</span></button>${f.logged ? '' : `<button class="star ${f.fav ? 'on' : ''}" data-a="favFood" data-id="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${!!f.fav}">${ic('star', f.fav ? 'fill' : '')}</button>`}</div>`;
 
 // ---------- food logged before that is not a saved food ----------
 // Quick adds with a name, AI estimates ("Cooked rice · 190 g") and entries of a food since deleted. Each one can
@@ -117,7 +127,7 @@ function amPrev() {
 }
 function amountBody() {
   const f = AM.food, canG = !!gPerServ(f);
-  return `<div class="muted sm mb12">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal per serving</div>
+  return `<div class="muted sm mb12">${esc(srvLabel(f))} · ${Math.round(f.kcal)} kcal per serving${foodChk(f) ? ` · <span class="okc-t">${ic('check')}Checked by you</span>` : ''}</div>
     ${AM.ing ? '' : slotChips(AM.slot, 'amSlot')}
     <div class="am-row"><div class="unit-in grow">${numIn('am-in', amShown(), { dec: 1, cls: 'xl', on: 'amIn', enter: 'amSave', label: 'Amount' })}<span class="u">${AM.mode === 'g' ? foodU() : esc(srvShort(f))}</span></div>
     ${canG ? seg('amMode', [['g', foodU()], ['srv', 'srv']], AM.mode, 'w-auto') : ''}</div>
@@ -251,6 +261,7 @@ function foodEdBody() {
     <div class="muted sm" id="fe-auto">${feAuto()}</div>
     <div class="fld mt12"><span>Barcode (optional)</span><div class="row"><input id="fe-bc" class="in num grow" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(FE._bc)}" data-on="fe" data-k="_bc" placeholder="Scan it to find this food in one step" aria-label="Barcode"><button class="btn sq" data-a="feScan" aria-label="Scan barcode">${ic('barcode')}</button></div>${FE._bcLook ? '<div class="muted xs mt8" id="fe-bcst" role="status">Looking up the name on Open Food Facts…</div>' : ''}</div>
     <div class="li-in"><span class="grow">Favorite<span class="d">Shown near the top of search</span></span>${sw('fe-fav', FE.fav, 'feFav')}</div>
+    <div class="muted xs mt12">Saving marks the numbers as checked by you: the food gets a${CHK} in your lists.</div>
     <div class="row mt16">${foodMap().has(FE.id) ? `<button class="btn danger" data-a="feDel" aria-label="Delete food">${ic('trash', 'sm')}</button>` : ''}<button class="btn pri grow" data-a="feSave">Save</button></div>`;
 }
 const feNum = k => { const v = num(FE[k]); return Number.isFinite(v) && v >= 0 ? v : 0; };
@@ -305,6 +316,7 @@ A.feSave = () => {
   const gpu = num(FE._gpu);
   const rec = { ...FE, name, serving: FE.unit === 'g' ? gIn(sv) : sv, gPerUnit: FE.unit === 'unit' && gpu > 0 ? gIn(gpu) : null, kcal, p, c, fat, fib: feNum('_fib'), barcode: bc || undefined };
   for (const key of Object.keys(rec)) if (key.startsWith('_') || rec[key] === undefined) delete rec[key];
+  rec.chk = 1; delete rec.seed; // checked by you; an example you saved is yours now, and Remove examples keeps it
   const isNew = !foodMap().has(rec.id), log = FE._log;
   // one food per barcode: the barcode moves off any other food that had it
   const had = bc ? S.foods.filter(x => x.barcode === bc && x.id !== rec.id) : [];

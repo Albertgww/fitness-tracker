@@ -689,8 +689,29 @@ details summary{cursor:pointer;color:var(--ink2);font-weight:600;min-height:44px
 .lbl-row{margin:4px 0 8px}.lbl-row .lbl{margin:0}.lbl-row .chip.sm{min-height:44px}
 .lb-prev img{display:block;width:100%;max-height:46vh;object-fit:contain;border-radius:var(--rs);background:#000}
 .lb-st{display:flex;flex-direction:column;gap:10px;margin:16px 0 6px;font-size:15px}
-.lb-bar{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
-.lb-bar i{display:block;height:100%;background:var(--tr);transition:width .2s}
+/* the loader ring: the start screen's ring in index.html, at the size of --sz (see ldRing in js/ui.js) */
+.ld{--sz:min(44vw,176px);--u:calc(var(--sz) / 512);position:relative;flex:none;width:var(--sz);height:var(--sz);margin:0 auto}
+.ld.sm{--sz:96px}
+.ld svg{position:absolute;inset:0;width:100%;height:100%}
+.ld i{position:absolute;left:50%;top:50%;width:calc(var(--u) * 8);height:calc(var(--u) * 64);margin:calc(var(--u) * -32) 0 0 calc(var(--u) * -4);background:#ff5a0a;opacity:0;will-change:opacity;
+  transform:rotate(calc(var(--k) * 6deg)) translateY(calc(var(--u) * -164));transition:opacity 90ms;
+  box-shadow:0 0 calc(var(--u) * 11) #ff5a0a,0 0 calc(var(--u) * 11) #ff5a0a,0 0 calc(var(--u) * 37) #ff5a0a,0 0 calc(var(--u) * 37) #ff5a0a}
+.ld i.on{opacity:1}
+/* each tick is lit for half a round, 20 ms after the one before: fill 1.2 s, hold, empty 1.2 s, hold */
+.ld.loop i{animation:ld-tick 3s linear infinite;animation-delay:calc(var(--k) * 20ms - var(--e, 0ms) - 3s)}
+@keyframes ld-tick{0%{opacity:0}3%{opacity:1}50%{opacity:1}53%{opacity:0}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.ld.loop i{opacity:.55}}
+/* the photo being read, dimmed, with the ring on top */
+.ld-ph{display:grid;place-items:center;min-height:calc(min(44vw,176px) + 40px);border-radius:var(--rs);background:#000;overflow:hidden}
+.ld-ph>*{grid-area:1/1}
+.ld-ph img{filter:brightness(.35)}
+.ld-look{display:flex;flex-direction:column;align-items:center;gap:14px;padding:4px 0 8px;text-align:center}
+.ld-look p{margin:0}
+/* a food whose numbers you saved yourself */
+.okc{display:inline-flex;vertical-align:-2px;margin-left:6px;color:var(--tr)}
+.okc .ic{width:16px;height:16px;stroke-width:3}
+.okc-t{display:inline-flex;align-items:center;gap:4px;color:var(--tr);white-space:nowrap}
+.okc-t .ic{width:14px;height:14px;stroke-width:3}
 .mp-add{gap:6px;flex:none}
 @media (max-width:359px){.mp-add .chip .ic{display:none}}
 .lb-shot{border-radius:var(--rs);background:#000;overflow:hidden;cursor:zoom-in}

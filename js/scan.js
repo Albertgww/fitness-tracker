@@ -142,6 +142,12 @@ function offNote(o) {
   return `From Open Food Facts. Check it against the label before saving.${o.srv !== 100 ? `<br>One serving is ${fmtG(o.srv)}. Per 100 g: <span class="num">${f1('kcal')} kcal · P ${f1('p')} · C ${f1('c')} · F ${f1('fat')}</span>` : ''}`;
 }
 
+// waiting for Open Food Facts: the loader ring over the barcode (also for a scan in AI, js/photo.js)
+function openLook(code) {
+  const t0 = performance.now();
+  return openSheet({ id: 'scanLook', title: 'Looking it up', render: () => `<div class="ld-look">${ldRing({ cls: 'sm', t0, label: 'Looking it up' })}<p class="muted">Barcode <span class="num">${esc(code)}</span> on Open Food Facts…</p></div>` });
+}
+
 // ---------- scan to log ----------
 // from Macros (Scan), the Add-to-meal picker or a meal's ingredient picker; ends in the amount sheet
 A.scanFood = () => openScan(foodFromCode);
@@ -155,7 +161,7 @@ async function foodFromCode(code) {
   }
   const blank = msg => { openFoodEd(null, { pre: { barcode: code }, log: true }); toast(msg); };
   if (navigator.onLine === false) return blank('Offline: type it in, or tap Read label. The next scan finds it.');
-  const wait = openSheet({ id: 'scanLook', title: 'Looking it up', render: () => `<p class="muted">Barcode <span class="num">${esc(code)}</span> on Open Food Facts…</p>` });
+  const wait = openLook(code);
   let p;
   try { p = await offProduct(code); } catch (e) { console.warn('lookup', e); p = undefined; }
   if (!SHEETS.includes(wait)) return; // closed while waiting

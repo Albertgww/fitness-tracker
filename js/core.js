@@ -225,6 +225,19 @@ function migrate() {
   // v2.3: the 5-day plan becomes the default, once; a weekly goal still on the old default 3 follows the plan's 5 days
   if (!S.meta.plan5) { if (S.set.weeklyGoal === 3) { S.set.weeklyGoal = 5; saveSet(); } S.meta.plan5 = 1; saveMeta(); }
   if ((S.meta.planV || 0) < PLAN_V) { addPlan(); S.meta.planV = PLAN_V; saveMeta(); }
+  // v35: foods saved in the food editor get a check (chk, see foodChk in js/food.js). Older foods do not say where
+  // they came from, so once, each food of your own gets it, but no example, and no scanned product a meal photo
+  // saved without the editor: one with a barcode whose first entry came from a meal photo, or that has no entry.
+  if (!S.meta.chk) {
+    const first = new Map();
+    for (const e of S.entries) if (e.foodId) { const x = first.get(e.foodId); if (!x || (e.ts || 0) < (x.ts || 0)) first.set(e.foodId, e); }
+    for (const f of S.foods) {
+      if (f.kind === 'recipe' || f.seed || f.chk) continue;
+      const e = first.get(f.id); if (f.barcode && (!e || e.src === 'photo')) continue;
+      put('foods', { ...f, chk: 1 });
+    }
+    S.meta.chk = 1; saveMeta();
+  }
 }
 
 // ---------- nutrition basics ----------

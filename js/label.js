@@ -348,8 +348,9 @@ function labelCheck(r) {
 }
 function labelBody() {
   if (LBS?.res && !LBS.busy) return labelCheck(LBS.res);
-  if (LBS?.busy) return `<div class="lb-prev">${LBS.thumb ? `<img src="${LBS.thumb}" alt="">` : ''}</div>
-    <div class="lb-st" role="status"><span id="lb-msg">${esc(LBS.msg)}</span><span class="lb-bar"><i id="lb-bar" style="width:${(LBS.pct * 100).toFixed(0)}%"></i></span></div>`;
+  // the ring goes round until the reader starts, then follows how far it has read
+  if (LBS?.busy) return `<div class="lb-prev ld-ph">${LBS.thumb ? `<img src="${LBS.thumb}" alt="">` : ''}${ldRing({ id: 'lb-ld', t0: LBS.t0, p: LBS.pct > 0 ? LBS.pct : null, label: 'Reading the label' })}</div>
+    <div class="lb-st" role="status"><span id="lb-msg">${esc(LBS.msg)}</span></div>`;
   return `<p class="muted sm" style="margin-top:0">Take a photo of the nutrition table. Fill the frame with it, keep the text level and avoid glare.</p>
     <label class="btn pri block">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" class="hide" data-ch="lbFile"></label>
     <label class="btn block mt8">${ic('image', 'sm')}Choose a photo<input type="file" accept="image/*" class="hide" data-ch="lbFile"></label>
@@ -358,11 +359,11 @@ function labelBody() {
 }
 function lbShow(msg, pct) {
   if (!LBS) return; LBS.msg = msg; if (pct != null) LBS.pct = pct;
-  const m = $('#lb-msg'), b = $('#lb-bar'); if (m) m.textContent = msg; if (b) b.style.width = (LBS.pct * 100).toFixed(0) + '%';
+  const m = $('#lb-msg'); if (m) m.textContent = msg; if (LBS.pct > 0) ldSet($('#lb-ld'), LBS.pct);
 }
 C.lbFile = async el => {
   const file = el.files?.[0], st = LBS; el.value = ''; if (!file || !st || st.busy) return;
-  st.busy = true; st.err = ''; st.res = null; st.shot = null; st.msg = 'Getting the photo ready'; st.pct = 0; refreshSheet('label');
+  st.busy = true; st.err = ''; st.res = null; st.shot = null; st.msg = 'Getting the photo ready'; st.pct = 0; st.t0 = performance.now(); refreshSheet('label');
   try {
     const cv = await labelCanvas(file);
     const th = document.createElement('canvas'), k = Math.min(1, 900 / cv.width); th.width = Math.round(cv.width * k); th.height = Math.round(cv.height * k);

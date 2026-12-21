@@ -210,7 +210,7 @@ A.mealPhoto = el => openMealPhoto({ slot: el?.dataset?.v || sheetById('picker')?
 
 function mpBody() {
   if (!MP) return '';
-  if (MP.step === 'busy') return `<div class="lb-prev">${MP.thumb ? `<img src="${MP.thumb}" alt="Your meal photo">` : ''}</div>
+  if (MP.step === 'busy') return `<div class="lb-prev ld-ph">${MP.thumb ? `<img src="${MP.thumb}" alt="Your meal photo">` : ''}${ldRing({ t0: MP.t0, label: 'Gemini is looking at your meal' })}</div>
     <div class="lb-st" role="status"><span>${esc(MP.wait || 'Gemini is looking at your meal…')}</span><span class="muted sm">Usually 5 to 20 seconds${MP.wait ? ', longer when Gemini is busy' : ''}.</span></div>
     <button class="btn block mt8" data-a="mpCancel">Cancel</button>`;
   if (MP.step === 'review') return mpReview();
@@ -219,7 +219,7 @@ function mpBody() {
     <p class="muted sm" style="margin-top:0">Add what went in: search what you have eaten before, or scan a barcode. Add the weight if you know it. Then take a photo of the plate: Gemini estimates the rest, and you check it before it is logged.</p>
     <div class="card-h mt12"><span class="h3">What went in</span><span class="row mp-add"><button class="chip" data-a="mpFind">${ic('search', 'sm')}Search</button><button class="chip" data-a="mpScan">${ic('barcode', 'sm')}Barcode</button></span></div>
     <div class="card pad0">${MP.items.length ? MP.items.map((it, i) => `<div class="ing mp-in">
-      <span class="t">${esc(it.name)}<span class="s num">${Math.round(it.per.kcal)} kcal per 100 g</span></span>
+      <span class="t">${esc(it.name)}${foodChk(it.food) ? CHK : ''}<span class="s num">${Math.round(it.per.kcal)} kcal per 100 g</span></span>
       <span class="mp-w">${unitIn(`mp-w${i}`, it.g > 0 ? nstr(gOut(it.g), u === 'oz' ? 1 : 0) : '', u, { dec: true, on: 'mpW', attrs: `data-i="${i}"`, ph: 'guess', label: `Weight of ${it.name}` })}</span>
       <button class="icon-btn" data-a="mpDelIn" data-i="${i}" aria-label="Remove ${esc(it.name)}">${ic('x', 'sm')}</button></div>`).join('')
       : '<div class="empty" style="padding:14px 0">Nothing added. That is fine: Gemini can estimate everything from the photo.</div>'}</div>
@@ -250,7 +250,7 @@ async function mpCode(code) {
   const add = it => { if (MP !== st) return; st.items.push({ sid: 'S' + (st.items.length + 1), code, g: 0, ...it }); st.err = ''; refreshSheet('mphoto'); };
   if (own) { add({ name: own.name, food: own, per: per100(own) }); return; }
   if (navigator.onLine === false) { toast('Offline, and this product is not saved yet. Gemini can still estimate it from the photo.'); return; }
-  const wait = openSheet({ id: 'scanLook', title: 'Looking it up', render: () => `<p class="muted">Barcode <span class="num">${esc(code)}</span> on Open Food Facts…</p>` });
+  const wait = openLook(code);
   let p;
   try { p = await offProduct(code); } catch (e) { console.warn('lookup', e); p = undefined; }
   if (!SHEETS.includes(wait)) return;
@@ -273,7 +273,7 @@ C.mpFile = async el => {
   const file = el.files?.[0], st = MP; el.value = ''; if (!file || !st || st.step === 'busy') return;
   if (!gemKey()) { st.err = gemMsg({ code: 'nokey' }); refreshSheet('mphoto'); return; }
   const run = ++st.run;
-  st.step = 'busy'; st.err = ''; st.wait = ''; st.lite = false; st.ctl = new AbortController();
+  st.step = 'busy'; st.err = ''; st.wait = ''; st.lite = false; st.ctl = new AbortController(); st.t0 = performance.now();
   let data;
   try {
     const cv = await labelCanvas(file, 1280); // Gemini needs no more detail than this; smaller is faster
