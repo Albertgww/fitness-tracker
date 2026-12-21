@@ -7,40 +7,100 @@
 // the browser's CORS check, an extra header such as Api-Revision does not.
 const GEM = {
   url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-  model: 'gemini-3.8-flash', // stable, takes images, on the free tier
-  fallback: 'gemini-flash-latest', // used only if the pinned model is gone
+  model: 'gemini-3.8-flash', // stable, takes images, on the free tier; the best of these at judging portions
+  gone: 'gemini-flash-latest', // used in its place only if the pinned model is retired
+  // gemini-3.8-flash often answers 503 "high demand" on the free tier (many reports on Google's forum since
+  // October 2026). So a busy answer is tried again, and then goes to a lighter model, which has its own
+  // capacity and its own free limit. Each entry: a model and how many times it is tried.
+  plan: [{ model: 'gemini-3.8-flash', tries: 3 }, { model: 'gemini-3.5-flash-lite', tries: 2, light: true }, { model: 'gemini-flash-lite-latest', tries: 1, light: true }],
+  budget: 100000, // ms for all the tries together
+  each: 60000, // ms for one try; a normal answer takes 5 to 20 s
   store: 'ft-gemini-key', // in localStorage, so the key is not in backups
   keyUrl: 'https://aistudio.google.com/apikey'
 };
 const gemKey = () => { try { return localStorage.getItem(GEM.store) || ''; } catch { return ''; } };
 function setGemKey(k) { try { if (k) localStorage.setItem(GEM.store, k); else localStorage.removeItem(GEM.store); } catch { /* storage blocked */ } }
-const gemErr = (code, detail = '') => Object.assign(new Error(code), { code, detail });
+const gemErr = (code, detail = '', wait = 0) => Object.assign(new Error(code), { code, detail, wait });
+const gemSleep = (ms, sig) => new Promise((done, no) => {
+  if (sig?.aborted) { no(gemErr('cancel')); return; }
+  const on = () => { clearTimeout(t); no(gemErr('cancel')); };
+  const t = setTimeout(() => { sig?.removeEventListener('abort', on); done(); }, ms);
+  sig?.addEventListener('abort', on, { once: true });
+});
+// the wait Google asks for, if it says (RetryInfo, such as "30s"), in ms
+function gemWait(j) {
+  const d = (Array.isArray(j?.error?.details) ? j.error.details : []).find(x => /RetryInfo$/.test(String(x?.['@type'] || '')))?.retryDelay;
+  const s = parseFloat(d); return Number.isFinite(s) && s > 0 ? s * 1000 : 0;
+}
 
-// sends `input` (text and image parts); with a schema the reply is parsed JSON, else the text
-async function gemAsk(input, schema, model = GEM.model, key = gemKey()) {
-  if (!key) throw gemErr('nokey');
-  if (navigator.onLine === false) throw gemErr('offline');
-  const body = { model, input };
-  if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema };
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 90000);
-  let r;
-  try { r = await fetch(GEM.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }); }
-  catch { throw gemErr(ctl.signal.aborted ? 'timeout' : 'net'); }
-  finally { clearTimeout(t); }
-  let j = null; try { j = await r.json(); } catch { /* not JSON */ }
+// one request to one model; with a schema the reply is parsed JSON, else the text
+async function gemOnce(body, key, sig, ms, schema) {
+  const ctl = new AbortController(), stop = () => ctl.abort(), t = setTimeout(stop, ms);
+  sig?.addEventListener('abort', stop);
+  let r, j = null;
+  try {
+    r = await fetch(GEM.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+    try { j = await r.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* not JSON */ }
+  } catch { throw gemErr(sig?.aborted ? 'cancel' : ctl.signal.aborted ? 'timeout' : 'net'); }
+  finally { clearTimeout(t); sig?.removeEventListener('abort', stop); }
   if (!r.ok) {
     const msg = String(j?.error?.message || ''), st = String(j?.error?.status || '');
-    if (model !== GEM.fallback && (r.status === 404 || (r.status === 400 && /model/i.test(msg) && !/key/i.test(msg)))) return gemAsk(input, schema, GEM.fallback, key);
-    const code = r.status === 429 || st === 'RESOURCE_EXHAUSTED' ? 'quota'
+    const code = r.status === 404 || (r.status === 400 && /model/i.test(msg) && !/key/i.test(msg)) ? 'gone'
+      : r.status === 429 || st === 'RESOURCE_EXHAUSTED' ? 'quota'
       : r.status === 401 || r.status === 403 || /api key|API_KEY/i.test(msg + st) ? 'key'
-      : r.status >= 500 ? 'busy' : 'bad';
-    throw gemErr(code, msg || 'HTTP ' + r.status);
+      : r.status >= 500 || r.status === 408 || st === 'UNAVAILABLE' ? 'busy' : 'bad';
+    throw gemErr(code, msg || 'HTTP ' + r.status, gemWait(j));
   }
   if (j?.status && j.status !== 'completed') throw gemErr(j.status === 'incomplete' ? 'cut' : 'bad', j.errors?.[0]?.message || j.status);
   const text = gemText(j);
   if (!text) throw gemErr('empty');
   if (!schema) return text;
   try { return JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); } catch { throw gemErr('bad', 'reply was not JSON'); }
+}
+
+// sends `input` (text and image parts), working through GEM.plan when Gemini is busy.
+// A busy model is tried again after about 1 s, then 2 s (or the wait Google asks for, if short); then the next
+// model is tried. A used-up free limit or a try that takes too long goes straight to the next model.
+// o: { key, sig (AbortSignal: stops it all), budget (ms), onTry({ model, n, tries, light, k, why }) }.
+// o.model is set to the model that answered.
+async function gemAsk(input, schema, o = {}) {
+  const key = o.key ?? gemKey(), budget = o.budget || GEM.budget, t0 = Date.now();
+  if (!key) throw gemErr('nokey');
+  if (navigator.onLine === false) throw gemErr('offline');
+  const plan = GEM.plan.map(p => ({ ...p })), seen = new Set();
+  let last = null, k = 0;
+  for (let i = 0; i < plan.length; i++) {
+    const { model, tries, light } = plan[i];
+    if (light) k++;
+    for (let n = 1; n <= tries; n++) {
+      const left = budget - (Date.now() - t0);
+      if (left < 8000) break;
+      if (last) o.onTry?.({ model, n, tries, light: !!light, k, why: last.code });
+      const body = { model, input };
+      if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema };
+      try { const out = await gemOnce(body, key, o.sig, Math.min(GEM.each, left), schema); o.model = model; return out; }
+      catch (e) {
+        if (['cancel', 'key', 'net', 'offline'].includes(e.code)) throw e;
+        if (!light && !['busy', 'quota', 'timeout', 'gone'].includes(e.code)) throw e; // the answer itself was the problem
+        last = e; seen.add(e.code);
+        if (e.code === 'gone') { if (model === GEM.model) plan.splice(i + 1, 0, { model: GEM.gone, tries }); break; }
+        if (e.code !== 'busy' || n === tries) break;
+        const wait = e.wait || 1000 * 2 ** (n - 1) * (0.7 + Math.random() * 0.6);
+        if (wait > 10000 || Date.now() - t0 + wait > budget - 8000) break; // a long wait: the next model now
+        await gemSleep(wait, o.sig);
+      }
+    }
+    if (o.sig?.aborted) throw gemErr('cancel');
+  }
+  if (!last) throw gemErr('timeout');
+  const code = seen.has('busy') ? 'busy' : seen.has('timeout') ? 'timeout' : seen.has('quota') ? 'quota' : last.code;
+  throw gemErr(code, last.detail);
+}
+// what the busy screen says while gemAsk tries again
+function gemTryMsg(t) {
+  if (!t.light) return t.why === 'busy' ? `Gemini is busy. Trying again (${t.n} of ${t.tries})…` : 'Trying again…';
+  if (t.k > 1 || t.n > 1) return 'Flash-Lite is busy too. Trying again…';
+  return `${t.why === 'quota' ? 'The free limit of the main Gemini model is used up' : t.why === 'timeout' ? 'Gemini is slow right now' : 'Gemini is busy'}. Asking the lighter Flash-Lite instead…`;
 }
 // the model's text: steps of type model_output, each with text parts
 function gemText(j) {
@@ -63,7 +123,7 @@ function gemMsg(e) {
     case 'offline': return 'This needs internet. Your list is kept: try again when you are online.';
     case 'key': return 'Google did not accept the key. Check it under Settings › AI.';
     case 'quota': { const t = gemResetAt(); return `The free Gemini limit is used up for now${t ? `. It resets at ${t}` : ''}. Your list is kept.`; }
-    case 'busy': return 'Gemini is busy right now. Try again in a minute.';
+    case 'busy': return 'Gemini is busy right now, and so is its lighter model. Try again in a few minutes. Your list is kept.';
     case 'timeout': case 'net': return 'Could not reach Gemini. Check the connection and try again.';
     default: return 'Gemini did not give a usable answer. Try again, maybe with a clearer photo.';
   }
@@ -138,18 +198,19 @@ function per100(f) { const n = scaleFood(f, 100, 'g'); return n ? { kcal: n.kcal
 const mpOf = (per, g) => { const k = (g || 0) / 100; return { kcal: per.kcal * k, p: per.p * k, c: per.c * k, fat: per.fat * k, fib: per.fib * k }; };
 
 // ---------- the meal photo sheet ----------
-// MP: { slot, date, step: 'build'|'busy'|'review', items: [scanned], note, thumb, res: [rows], aiNote, err, run }
+// MP: { slot, date, step: 'build'|'busy'|'review', items: [scanned], note, thumb, res: [rows], aiNote, err, run,
+//       ctl (stops the request), wait (what the busy screen says while it tries again), lite (a lighter model answered) }
 let MP = null;
 function openMealPhoto(o = {}) {
-  MP = { slot: o.slot || guessSlot(), date: o.date || selDate(), step: 'build', items: [], note: '', thumb: '', res: [], aiNote: '', err: '', run: 0 };
-  openSheet({ id: 'mphoto', full: true, title: 'AI', live: true, render: mpBody, cleanup: () => { MP = null; } });
+  MP = { slot: o.slot || guessSlot(), date: o.date || selDate(), step: 'build', items: [], note: '', thumb: '', res: [], aiNote: '', err: '', run: 0, ctl: null, wait: '', lite: false };
+  openSheet({ id: 'mphoto', full: true, title: 'AI', live: true, render: mpBody, cleanup: () => { MP?.ctl?.abort(); MP = null; } });
 }
 A.mealPhoto = el => openMealPhoto({ slot: el?.dataset?.v || sheetById('picker')?.P.slot, date: sheetById('picker')?.P.date || selDate() });
 
 function mpBody() {
   if (!MP) return '';
   if (MP.step === 'busy') return `<div class="lb-prev">${MP.thumb ? `<img src="${MP.thumb}" alt="Your meal photo">` : ''}</div>
-    <div class="lb-st" role="status"><span>Gemini is looking at your meal…</span><span class="muted sm">Usually 5 to 20 seconds.</span></div>
+    <div class="lb-st" role="status"><span>${esc(MP.wait || 'Gemini is looking at your meal…')}</span><span class="muted sm">Usually 5 to 20 seconds${MP.wait ? ', longer when Gemini is busy' : ''}.</span></div>
     <button class="btn block mt8" data-a="mpCancel">Cancel</button>`;
   if (MP.step === 'review') return mpReview();
   const key = gemKey(), u = foodU();
@@ -195,13 +256,13 @@ async function mpCode(code) {
 I.mpW = el => { const it = MP?.items[+el.dataset.i]; if (!it) return; const v = num(el.value); it.g = Number.isFinite(v) && v > 0 ? gIn(v) : 0; };
 I.mpNote = el => { if (MP) MP.note = el.value; };
 A.mpDelIn = el => { if (!MP) return; MP.items.splice(+el.dataset.i, 1); MP.items.forEach((it, i) => { it.sid = 'S' + (i + 1); }); refreshSheet('mphoto'); };
-A.mpCancel = () => { if (!MP) return; MP.run++; MP.step = 'build'; refreshSheet('mphoto'); };
+A.mpCancel = () => { if (!MP) return; MP.run++; MP.ctl?.abort(); MP.step = 'build'; refreshSheet('mphoto'); };
 
 C.mpFile = async el => {
   const file = el.files?.[0], st = MP; el.value = ''; if (!file || !st || st.step === 'busy') return;
   if (!gemKey()) { st.err = gemMsg({ code: 'nokey' }); refreshSheet('mphoto'); return; }
   const run = ++st.run;
-  st.step = 'busy'; st.err = '';
+  st.step = 'busy'; st.err = ''; st.wait = ''; st.lite = false; st.ctl = new AbortController();
   let data;
   try {
     const cv = await labelCanvas(file, 1280); // Gemini needs no more detail than this; smaller is faster
@@ -210,13 +271,16 @@ C.mpFile = async el => {
     th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height); st.thumb = th.toDataURL('image/jpeg', 0.8);
   } catch (e) { console.warn('photo', e); st.step = 'build'; st.err = 'Could not open that photo. Try another one.'; refreshSheet('mphoto'); return; }
   refreshSheet('mphoto');
+  const live = () => MP === st && st.run === run;
+  const o = { sig: st.ctl.signal, onTry: t => { if (!live()) return; st.wait = gemTryMsg(t); refreshSheet('mphoto'); } };
   try {
-    const r = await gemAsk([{ type: 'text', text: mpPrompt(st.items, st.note.trim()) }, { type: 'image', data: data.split(',')[1], mime_type: 'image/jpeg' }], MP_SCHEMA);
-    if (MP !== st || st.run !== run) return;
+    const r = await gemAsk([{ type: 'text', text: mpPrompt(st.items, st.note.trim()) }, { type: 'image', data: data.split(',')[1], mime_type: 'image/jpeg' }], MP_SCHEMA, o);
+    if (!live()) return;
+    st.lite = !!GEM.plan.find(p => p.model === o.model)?.light;
     mpTake(st, r);
   } catch (e) {
     console.warn('gemini', e?.code, e?.detail);
-    if (MP !== st || st.run !== run) return;
+    if (!live()) return;
     st.step = 'build'; st.err = gemMsg(e); refreshSheet('mphoto');
   }
 };
@@ -246,6 +310,7 @@ function mpReview() {
   for (const r of MP.res) { const n = mpOf(r.per, r.g); for (const k in t) t[k] += n[k]; }
   return `${MP.thumb ? `<img class="lb-thumb" src="${MP.thumb}" alt="Your meal photo" data-a="lbZoom" title="Tap to enlarge">` : ''}
     <p class="muted sm" style="margin-top:0">Check each amount. Gemini's are estimates: fix any that look off, then add them.</p>
+    ${MP.lite ? `<p class="sm mp-note mp-lite">The main Gemini model could not answer just now, so the lighter Flash-Lite made this estimate. Check the amounts with extra care.</p>` : ''}
     ${MP.aiNote ? `<p class="sm mp-note">${esc(MP.aiNote)}</p>` : ''}
     ${slotChips(MP.slot, 'mpSlot')}
     <div class="card pad0 mt12">${MP.res.map((r, i) => {
@@ -325,7 +390,7 @@ A.gkSave = async from => {
   if (!el || el.disabled) return;
   if (!/^[\w.-]{20,}$/.test(k)) { shake(inp); toast('That does not look like a key. Copy it again from AI Studio.'); return; }
   el.disabled = true; const was = el.textContent; el.textContent = 'Checking…';
-  try { await gemAsk([{ type: 'text', text: 'Reply with the word OK.' }], null, GEM.model, k); setGemKey(k); toast('Key saved. AI is ready.'); }
+  try { await gemAsk([{ type: 'text', text: 'Reply with the word OK.' }], null, { key: k, budget: 30000 }); setGemKey(k); toast('Key saved. AI is ready.'); }
   catch (e) {
     if (e.code === 'key') { toast(gemMsg(e).replace('Check it under Settings › AI.', 'Copy it again from AI Studio.')); el.disabled = false; el.textContent = was; shake(inp); return; }
     setGemKey(k); toast(e.code === 'quota' ? 'Key saved. The free limit is used up for now.' : 'Key saved, but it could not be checked right now.');
@@ -336,5 +401,5 @@ A.gkSave = async from => {
 };
 A.gkOpen = () => openSheet({ id: 'gemKey', title: 'AI', render: () => `${gemKey() ? `<p class="sm" style="margin-top:0">A key is saved on this phone. Paste a new one to replace it.</p>` : ''}${mpKeyCard(false)}
   ${gemKey() ? `<button class="btn danger block mt12" data-a="gkDel">Remove key</button>` : ''}
-  <p class="muted xs mt12">AI sends the photo, your note and the names of scanned products to Google's Gemini (${GEM.model}). On the free tier Google may use them to improve its products. Your food log itself stays on this phone.</p>` });
+  <p class="muted xs mt12">AI sends the photo, your note and the names of scanned products to Google's Gemini (${GEM.model}, or a lighter Flash-Lite model when that one is busy). On the free tier Google may use them to improve its products. Your food log itself stays on this phone.</p>` });
 A.gkDel = () => { setGemKey(''); closeSheet(sheetById('gemKey'), true); toast('Key removed'); if (UI.tab === 'settings') render(); };
